@@ -29,7 +29,7 @@ const MIME = {
 const API_PATHS = new Set(['/api/intraday', '/api/dates', '/api/kline', '/api/indices']);
 
 const CORE_BIN = resolveMarketCore();
-const core = { child: null, port: null, starting: null };
+const core = { child: null, port: null, starting: null, lastFailure: 0 };
 
 function resolveMarketCore() {
   const envBin = process.env.MARKET_CORE_BIN;
@@ -90,10 +90,23 @@ function startMarketCore() {
 
 function ensureMarketCore() {
   if (core.port) return Promise.resolve(core.port);
+  // 启动失败后 3 秒内快速拒绝，避免上游请求风暴下反复 spawn 崩溃的 sidecar
+  if (core.lastFailure && Date.now() - core.lastFailure < 3000) {
+    return Promise.reject(new Error('行情内核刚启动失败，稍后自动重试'));
+  }
   if (!core.starting) {
-    core.starting = startMarketCore().finally(() => {
-      core.starting = null;
-    });
+    core.starting = startMarketCore()
+      .then((port) => {
+        core.lastFailure = 0;
+        return port;
+      })
+      .catch((error) => {
+        core.lastFailure = Date.now();
+        throw error;
+      })
+      .finally(() => {
+        core.starting = null;
+      });
   }
   return core.starting;
 }
@@ -142,6 +155,14 @@ async function proxyApi(req, res) {
 
 async function handleRequest(req, res) {
   const url = new URL(req.url, 'http://localhost');
+  if (url.pathname === '/health' || url.pathname === '/api/health') {
+    return sendJson(res, 200, {
+      status: 'ok',
+      marketCore: core.port ? 'ready' : 'stopped',
+      uptimeSeconds: Math.round(process.uptime()),
+      version: process.env.npm_package_version || null,
+    });
+  }
   if (API_PATHS.has(url.pathname)) {
     if (req.method !== 'GET') return sendJson(res, 405, { error: '仅支持 GET 请求' });
     return proxyApi(req, res);

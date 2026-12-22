@@ -18,6 +18,7 @@ import {
   movingAverage,
   klineSignals,
   detectPriceZones,
+  tradesToCsv,
   detectChanPoints,
   analyzeChan,
   classifyChanRegimes,
@@ -989,3 +990,56 @@ test('分时槽位：1 分钟 241 个，5 分钟 48 个', () => {
   assert.equal(SLOTS_5M[35], '14:00');
   assert.equal(SLOTS_5M[47], '15:00');
 });
+
+// ---------- 做T明细 CSV 导出 ----------
+{
+  const trades = [
+    {
+      seq: 1,
+      kind: '正T',
+      first: { side: 'B', date: '2026-12-22', time: '09:45', price: 10.5 },
+      second: { side: 'S', date: '2026-12-22', time: '10:30', price: 10.62 },
+      diff: 0.12,
+      pct: 1.14,
+      commission: 10,
+      profit: 214.4,
+    },
+    {
+      seq: 2,
+      first: { side: 'S', date: '2026-12-22', time: '13:05', price: 10.7 },
+      second: { side: 'B', date: '2026-12-22', time: '13:50', price: 10.55 },
+      diff: 0.15,
+      pct: 1.4,
+      commission: 10,
+      profit: 269.3,
+    },
+  ];
+  const csv = tradesToCsv(trades);
+
+  test('tradesToCsv：表头含 BOM，正T/反T 按首腿方向归位买卖列', () => {
+    assert.ok(csv.startsWith('\ufeff'), '应以 BOM 开头');
+    const lines = csv.slice(1).split('\n');
+    assert.equal(lines[0], '序号,类型,买入时间,买入价,卖出时间,卖出价,差价(元/股),做T幅度(%),佣金(元),净收益(元)');
+    const row1 = lines[1].split(',');
+    assert.equal(row1[0], '1');
+    assert.equal(row1[1], '正T');
+    assert.equal(row1[2], '2026-12-22 09:45');
+    assert.equal(row1[3], '10.5');
+    assert.equal(row1[5], '10.62');
+    // 第 2 笔首腿是 S（反T，无 kind 字段时自动推断）：首腿卖出价进“卖出价”列
+    const row2 = lines[2].split(',');
+    assert.equal(row2[1], '反T');
+    assert.equal(row2[2], '2026-12-22 13:50');
+    assert.equal(row2[4], '2026-12-22 13:05');
+    assert.equal(row2[5], '10.7');
+  });
+
+  test('tradesToCsv：逗号/引号字段加引号转义，空数组只输出表头', () => {
+    const tricky = tradesToCsv([
+      { seq: 1, kind: '正,T', first: { side: 'B', date: '2026-12-22', time: '09:45', price: 1 }, second: { side: 'S', date: '2026-12-22', time: '09:46', price: 2 } },
+    ]);
+    assert.ok(tricky.includes('"正,T"'));
+    assert.equal(tradesToCsv([]).slice(1).split('\n').length, 1);
+    assert.equal(tradesToCsv(null), tradesToCsv([]));
+  });
+}

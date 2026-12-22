@@ -28,6 +28,7 @@ import {
   sessionMinutes,
   filterNearSignals,
   barSequence,
+  tradesToCsv,
   formatPrice,
   formatSigned,
   formatSignedMoney,
@@ -204,6 +205,7 @@ const el = {
   usageNote: $('usageNote'),
   tradeTotal: $('tradeTotal'),
   toast: $('toast'),
+  exportCsvBtn: $('exportCsvBtn'),
 };
 
 const CHAN_TOGGLE_FIELDS = [
@@ -266,6 +268,7 @@ const state = {
   toastTimer: 0,
   resizeRaf: 0,
   kRescaleRaf: 0,
+  lastTradePairs: null,
   fullscreen: false,
   fullscreenRaf: 0,
 };
@@ -1829,6 +1832,26 @@ function renderTradeList(pairs, emptyMsg, dec) {
   }
 }
 
+/** 导出当前做T明细为 CSV 文件（浏览器端下载；Tauri 桌面端由 WebView2 处理下载）。 */
+function exportTradesCsv() {
+  const trades = state.lastTradePairs?.trades || [];
+  if (!trades.length) {
+    showToast('当前没有已配对的做T明细可导出');
+    return;
+  }
+  const csv = tradesToCsv(trades);
+  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `做T明细_${state.code || state.symbol || 'unknown'}_${new Date().toISOString().slice(0, 10)}.csv`;
+  document.body.append(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+  showToast(`已导出 ${trades.length} 次做T明细`);
+}
+
 function updateFeeNote() {
   const rate = (DEFAULT_COMMISSION_RATE * 10000).toFixed(2);
   const etf = currentIsEtf();
@@ -1852,7 +1875,9 @@ function renderSignals(force = false) {
     }
   }
   state.viewSignals = res.signals;
+  state.lastTradePairs = pairs;
   if (state.highlightedTrade && !resolveHighlightedTrade()) state.highlightedTrade = null;
+  el.exportCsvBtn.hidden = !pairs.trades.length;
   const emptyMsg = skippedOpen
     ? `有 ${skippedOpen} 个未配对信号，未形成完整日内T（尾盘不持仓，底仓不变）。`
     : getEmptySignalMessage(res.limit);
@@ -4213,6 +4238,7 @@ el.dateSelect.addEventListener('change', () => {
 
 el.simBtn.addEventListener('click', startOrToggleSim);
 el.simResetBtn.addEventListener('click', resetSim);
+el.exportCsvBtn.addEventListener('click', exportTradesCsv);
 el.speedSelect.addEventListener('change', () => {
   state.sim.speed = Number(el.speedSelect.value) || 1;
   if (state.sim.active && state.sim.playing) scheduleSimTick();
