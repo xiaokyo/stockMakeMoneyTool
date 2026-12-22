@@ -29,6 +29,7 @@ import {
   filterNearSignals,
   barSequence,
   tradesToCsv,
+  tradeStats,
   formatPrice,
   formatSigned,
   formatSignedMoney,
@@ -206,6 +207,7 @@ const el = {
   tradeTotal: $('tradeTotal'),
   toast: $('toast'),
   exportCsvBtn: $('exportCsvBtn'),
+  tradeStats: $('tradeStats'),
 };
 
 const CHAN_TOGGLE_FIELDS = [
@@ -1900,6 +1902,15 @@ function renderSignals(force = false) {
   } else {
     el.tradeTotal.hidden = true;
     el.tradeTotal.textContent = '';
+  }
+  if (hasTrades) {
+    const st = tradeStats(pairs.trades);
+    el.tradeStats.hidden = false;
+    el.tradeStats.textContent = `胜率 ${(st.winRate * 100).toFixed(0)}% · 平均幅度 ${st.avgPct >= 0 ? '+' : ''}${st.avgPct.toFixed(2)}% · 单次最佳 ${formatSignedMoney(st.bestProfit)} / 最差 ${formatSignedMoney(st.worstProfit)} 元`;
+    el.tradeStats.title = '按当前图表已配对做T计算：胜率 = 净收益 > 0 的次数占比；平均幅度 = 各次做T幅度的算术平均；未计印花税和滑点';
+  } else {
+    el.tradeStats.hidden = true;
+    el.tradeStats.textContent = '';
   }
   updateFeeNote();
   el.signalHint.textContent = res.hint;
