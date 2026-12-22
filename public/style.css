@@ -1534,6 +1534,19 @@ body.chart-fullscreen {
   font-variant-numeric: tabular-nums;
 }
 
+/* 做T明细 CSV 导出按钮：与计数徽标同行，紧凑图标样式 */
+.btn-csv-export {
+  height: 20px;
+  width: 20px;
+  min-width: 20px;
+  padding: 0;
+  margin-left: 2px;
+}
+.btn-csv-export .icon {
+  width: 13px;
+  height: 13px;
+}
+
 .trade-total {
   font-size: 12px;
   font-weight: 700;

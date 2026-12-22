@@ -1416,3 +1416,31 @@ export const SLOTS_5M = (() => {
   for (let m = 13 * 60 + 5; m <= 15 * 60; m += 5) slots.push(`${pad(Math.floor(m / 60))}:${pad(m % 60)}`);
   return slots;
 })();
+
+/** 做T明细导出 CSV（带 BOM，Excel 直接打开中文不乱码）。trades 为 buildTradePairs / settleIntradayTrades 的 trades 数组。 */
+export function tradesToCsv(trades) {
+  const esc = (v) => {
+    const s = String(v ?? '');
+    return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+  };
+  const header = ['序号', '类型', '买入时间', '买入价', '卖出时间', '卖出价', '差价(元/股)', '做T幅度(%)', '佣金(元)', '净收益(元)'];
+  const rows = (Array.isArray(trades) ? trades : []).map((t) => {
+    const first = t.first || {};
+    const buy = first.side === 'B' ? first : t.second || {};
+    const sell = first.side === 'B' ? t.second || {} : first;
+    const legTime = (leg) => `${leg?.date || ''} ${leg?.time || ''}`.trim();
+    return [
+      t.seq,
+      t.kind || (first.side === 'B' ? '正T' : '反T'),
+      legTime(buy),
+      buy?.price ?? '',
+      legTime(sell),
+      sell?.price ?? '',
+      t.diff ?? '',
+      t.pct ?? '',
+      t.commission ?? '',
+      t.profit ?? '',
+    ];
+  });
+  return `\ufeff${[header, ...rows].map((r) => r.map(esc).join(',')).join('\n')}`;
+}
