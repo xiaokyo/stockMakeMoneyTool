@@ -19,6 +19,7 @@ import {
   klineSignals,
   detectPriceZones,
   tradesToCsv,
+  tradeStats,
   detectChanPoints,
   analyzeChan,
   classifyChanRegimes,
@@ -1041,5 +1042,35 @@ test('分时槽位：1 分钟 241 个，5 分钟 48 个', () => {
     assert.ok(tricky.includes('"正,T"'));
     assert.equal(tradesToCsv([]).slice(1).split('\n').length, 1);
     assert.equal(tradesToCsv(null), tradesToCsv([]));
+  });
+}
+
+// ---------- 做T统计 ----------
+{
+  test('tradeStats：胜率、平均幅度、单次最佳/最差', () => {
+    const trades = [
+      { profit: 214.4, pct: 1.14 },
+      { profit: -50.2, pct: -0.31 },
+      { profit: 80, pct: 0.45 },
+    ];
+    const st = tradeStats(trades);
+    assert.equal(st.count, 3);
+    assert.equal(st.wins, 2);
+    assert.ok(Math.abs(st.winRate - 2 / 3) < 1e-12);
+    assert.ok(Math.abs(st.avgPct - (1.14 - 0.31 + 0.45) / 3) < 1e-12);
+    assert.equal(st.bestProfit, 214.4);
+    assert.equal(st.worstProfit, -50.2);
+  });
+
+  test('tradeStats：空 / 无效字段返回 null 统计，不抛错', () => {
+    const st = tradeStats([]);
+    assert.equal(st.count, 0);
+    assert.equal(st.winRate, null);
+    assert.equal(st.avgPct, null);
+    assert.equal(tradeStats(null).count, 0);
+    const partial = tradeStats([{ profit: NaN, pct: 1 }]);
+    assert.equal(partial.winRate, null);
+    assert.equal(partial.avgPct, 1);
+    assert.equal(partial.bestProfit, null);
   });
 }

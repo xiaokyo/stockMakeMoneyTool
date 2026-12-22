@@ -2,6 +2,7 @@ import http from 'node:http';
 import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
+import { gzipSync } from 'node:zlib';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -26,6 +27,21 @@ const MIME = {
   '.js': 'text/javascript; charset=utf-8',
   '.svg': 'image/svg+xml',
 };
+// 静态文件 gzip：>1KB 的文本类资源才压缩，结果按路径缓存（源文件长度变化时重压）
+const GZIP_TYPES = new Set(['.html', '.css', '.js', '.svg']);
+const GZIP_MIN_SIZE = 1024;
+const gzipCache = new Map();
+
+function gzipIfAccepted(pathname, file, acceptEncoding) {
+  if (!acceptEncoding || !/\bgzip\b/i.test(acceptEncoding)) return null;
+  if (!GZIP_TYPES.has(path.extname(pathname)) || file.length < GZIP_MIN_SIZE) return null;
+  let entry = gzipCache.get(pathname);
+  if (!entry || entry.sourceLength !== file.length) {
+    entry = { body: gzipSync(file, { level: 6 }), sourceLength: file.length };
+    gzipCache.set(pathname, entry);
+  }
+  return entry.body;
+}
 const API_PATHS = new Set(['/api/intraday', '/api/dates', '/api/kline', '/api/indices']);
 
 const CORE_BIN = resolveMarketCore();
@@ -182,12 +198,15 @@ async function handleRequest(req, res) {
 
   try {
     const file = await readFile(filePath);
+    const gzipped = gzipIfAccepted(pathname, file, req.headers['accept-encoding']);
+    const body = gzipped ?? file;
     res.writeHead(200, {
       'Content-Type': MIME[path.extname(filePath)] || 'application/octet-stream',
-      'Content-Length': file.length,
+      'Content-Length': body.length,
       'Cache-Control': pathname.startsWith('/vendor/') ? 'public, max-age=86400' : 'no-cache',
+      ...(gzipped ? { 'Content-Encoding': 'gzip', Vary: 'Accept-Encoding' } : {}),
     });
-    res.end(req.method === 'HEAD' ? undefined : file);
+    res.end(req.method === 'HEAD' ? undefined : body);
   } catch {
     sendText(res, 404, 'Not Found');
   }

@@ -1444,3 +1444,19 @@ export function tradesToCsv(trades) {
   });
   return `\ufeff${[header, ...rows].map((r) => r.map(esc).join(',')).join('\n')}`;
 }
+
+/** 做T统计：次数、胜率（净收益 > 0 记胜）、平均做T幅度、单次最佳/最差净收益。trades 为配对好的 trades 数组。 */
+export function tradeStats(trades) {
+  const list = Array.isArray(trades) ? trades : [];
+  const n = list.length;
+  const profits = list.map((t) => t.profit).filter((v) => Number.isFinite(v));
+  const pcts = list.map((t) => t.pct).filter((v) => Number.isFinite(v));
+  return {
+    count: n,
+    wins: profits.filter((v) => v > 0).length,
+    winRate: profits.length ? profits.filter((v) => v > 0).length / profits.length : null,
+    avgPct: pcts.length ? pcts.reduce((sum, v) => sum + v, 0) / pcts.length : null,
+    bestProfit: profits.length ? Math.max(...profits) : null,
+    worstProfit: profits.length ? Math.min(...profits) : null,
+  };
+}

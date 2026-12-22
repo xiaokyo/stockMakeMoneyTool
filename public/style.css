@@ -1612,6 +1612,18 @@ body.chart-fullscreen {
   color: var(--ink-3);
 }
 
+/* 做T统计条：胜率 / 平均幅度 / 单次最佳最差 */
+.trade-stats {
+  margin: -3px 0 9px;
+  font-size: 11.5px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .trade-list {
   display: flex;
   flex: 1;
