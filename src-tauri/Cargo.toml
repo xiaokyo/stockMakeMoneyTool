@@ -1,0 +1,26 @@
+[package]
+name = "stock-t-tool"
+version = "0.2.11"
+description = "做T工具 - A 股分时 / K线乖离信号桌面端"
+edition = "2021"
+default-run = "stock-t-tool"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[lib]
+name = "stock_t_tool"
+path = "src/lib.rs"
+
+[dependencies]
+tauri = { version = "2", features = [] }
+serde_json = "1"
+reqwest = { version = "0.12", default-features = false, features = ["default-tls"] }
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "net", "time"] }
+
+[profile.release]
+panic = "abort"
+codegen-units = 1
+lto = true
+opt-level = "s"
+strip = true

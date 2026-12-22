@@ -1,0 +1,202 @@
+import http from 'node:http';
+import { spawn } from 'node:child_process';
+import { existsSync } from 'node:fs';
+import { readFile } from 'node:fs/promises';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = path.dirname(fileURLToPath(import.meta.url));
+const PUBLIC_DIR = path.join(ROOT, 'public');
+const PORT = Number(process.env.PORT) || 3000;
+const HOST = process.env.HOST || '127.0.0.1';
+
+// public/vendor/echarts.min.js 同时供浏览器版和 Tauri 桌面端使用
+const PUBLIC_FILES = new Set([
+  '/index.html',
+  '/style.css',
+  '/app.js',
+  '/calc.js',
+  '/preferences.js',
+  '/favicon.svg',
+  '/vendor/echarts.min.js',
+]);
+const MIME = {
+  '.html': 'text/html; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.svg': 'image/svg+xml',
+};
+const API_PATHS = new Set(['/api/intraday', '/api/dates', '/api/kline', '/api/indices']);
+
+const CORE_BIN = resolveMarketCore();
+const core = { child: null, port: null, starting: null };
+
+function resolveMarketCore() {
+  const envBin = process.env.MARKET_CORE_BIN;
+  if (envBin && existsSync(envBin)) return path.resolve(envBin);
+  const exe = process.platform === 'win32' ? 'market-core.exe' : 'market-core';
+  const candidates = [
+    path.join(ROOT, 'src-tauri', 'target', 'release', exe),
+    path.join(ROOT, 'src-tauri', 'target', 'debug', exe),
+  ];
+  return candidates.find((candidate) => existsSync(candidate)) || candidates[0];
+}
+
+/** 启动 Rust 行情内核 sidecar；所有行情逻辑只保留 Rust 一份实现。 */
+function startMarketCore() {
+  if (!existsSync(CORE_BIN)) {
+    return Promise.reject(new Error('行情内核未构建，请运行 npm run build:market-core'));
+  }
+  return new Promise((resolve, reject) => {
+    const child = spawn(CORE_BIN, ['--port', '0'], { stdio: ['ignore', 'pipe', 'inherit'], windowsHide: true });
+    core.child = child;
+    let settled = false;
+    let output = '';
+    const fail = (error) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      if (core.child === child) {
+        core.child = null;
+        core.port = null;
+      }
+      reject(error);
+    };
+    const timer = setTimeout(() => fail(new Error('行情内核启动超时')), 15000);
+    child.stdout.setEncoding('utf8');
+    child.stdout.on('data', (chunk) => {
+      output += chunk;
+      const lines = output.split(/\r?\n/);
+      output = lines.pop() ?? '';
+      for (const line of lines) {
+        const match = /^PORT=(\d+)$/.exec(line.trim());
+        if (!match || settled) continue;
+        settled = true;
+        clearTimeout(timer);
+        core.port = Number(match[1]);
+        resolve(core.port);
+      }
+    });
+    child.once('error', (error) => fail(error));
+    child.once('exit', (code) => {
+      if (!settled) fail(new Error(`行情内核启动失败（退出码 ${code ?? 'unknown'}）`));
+      else if (core.child === child) {
+        core.child = null;
+        core.port = null;
+      }
+    });
+  });
+}
+
+function ensureMarketCore() {
+  if (core.port) return Promise.resolve(core.port);
+  if (!core.starting) {
+    core.starting = startMarketCore().finally(() => {
+      core.starting = null;
+    });
+  }
+  return core.starting;
+}
+
+function sendJson(res, status, payload) {
+  const body = JSON.stringify(payload);
+  res.writeHead(status, {
+    'Content-Type': 'application/json; charset=utf-8',
+    'Cache-Control': 'no-store',
+    'Content-Length': Buffer.byteLength(body),
+  });
+  res.end(body);
+}
+
+function sendText(res, status, text) {
+  res.writeHead(status, { 'Content-Type': 'text/plain; charset=utf-8' });
+  res.end(text);
+}
+
+async function proxyApi(req, res) {
+  let port;
+  try {
+    port = await ensureMarketCore();
+  } catch (error) {
+    return sendJson(res, 503, { error: error.message || '行情内核不可用，请稍后重试' });
+  }
+  try {
+    const upstream = await fetch(`http://127.0.0.1:${port}${req.url}`, { signal: AbortSignal.timeout(120000) });
+    const body = Buffer.from(await upstream.arrayBuffer());
+    res.writeHead(upstream.status, {
+      'Content-Type': 'application/json; charset=utf-8',
+      'Cache-Control': 'no-store',
+      'Content-Length': body.length,
+    });
+    res.end(body);
+  } catch (error) {
+    if (core.port === port) {
+      if (core.child) core.child.kill();
+      core.child = null;
+      core.port = null;
+    }
+    console.error(`行情内核请求失败：${error.message}`);
+    sendJson(res, 503, { error: '行情服务暂不可用，请稍后重试' });
+  }
+}
+
+async function handleRequest(req, res) {
+  const url = new URL(req.url, 'http://localhost');
+  if (API_PATHS.has(url.pathname)) {
+    if (req.method !== 'GET') return sendJson(res, 405, { error: '仅支持 GET 请求' });
+    return proxyApi(req, res);
+  }
+  if (req.method !== 'GET' && req.method !== 'HEAD') return sendText(res, 405, 'Method Not Allowed');
+  let pathname;
+  try {
+    pathname = decodeURIComponent(url.pathname);
+  } catch {
+    return sendText(res, 400, 'Bad Request');
+  }
+  if (pathname === '/') pathname = '/index.html';
+
+  let filePath = null;
+  if (PUBLIC_FILES.has(pathname)) filePath = path.join(PUBLIC_DIR, pathname.slice(1));
+  if (!filePath) return sendText(res, 404, 'Not Found');
+
+  try {
+    const file = await readFile(filePath);
+    res.writeHead(200, {
+      'Content-Type': MIME[path.extname(filePath)] || 'application/octet-stream',
+      'Content-Length': file.length,
+      'Cache-Control': pathname.startsWith('/vendor/') ? 'public, max-age=86400' : 'no-cache',
+    });
+    res.end(req.method === 'HEAD' ? undefined : file);
+  } catch {
+    sendText(res, 404, 'Not Found');
+  }
+}
+
+function stopMarketCore() {
+  if (core.child) core.child.kill();
+  core.child = null;
+  core.port = null;
+}
+
+const isMain = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+if (isMain) {
+  const server = http.createServer((req, res) => {
+    handleRequest(req, res).catch((error) => {
+      console.error(error);
+      if (!res.headersSent) sendJson(res, 500, { error: '服务器内部错误' });
+      else res.end();
+    });
+  });
+  server.on('error', (error) => {
+    if (error.code === 'EADDRINUSE') console.error(`端口 ${PORT} 已被占用，可用 PORT=3001 npm start 更换端口`);
+    else console.error(error.message);
+    process.exit(1);
+  });
+  server.listen(PORT, HOST, () => {
+    console.log(`做T助手已启动：http://${HOST}:${PORT}`);
+    ensureMarketCore().catch((error) => console.error(`行情内核启动失败：${error.message}`));
+  });
+  process.on('exit', stopMarketCore);
+  process.on('SIGINT', () => process.exit(0));
+  process.on('SIGTERM', () => process.exit(0));
+}

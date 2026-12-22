@@ -1,0 +1,306 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>做T助手 · 分时 · K线 · 乖离信号</title>
+  <link rel="icon" href="./favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+  <svg class="icon-sprite" width="0" height="0" aria-hidden="true" focusable="false">
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.8" cy="10.8" r="6.3"/><path d="m15.5 15.5 4.5 4.5"/></symbol>
+    <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4.5 6.5h15M9 6.5V4h6v2.5M6.5 6.5l.8 13h9.4l.8-13M10 10.5V16M14 10.5V16"/></symbol>
+    <symbol id="i-trade" viewBox="0 0 24 24"><path d="M4 7h13m0 0-3-3m3 3-3 3M20 17H7m0 0 3-3m-3 3 3 3"/></symbol>
+    <symbol id="i-zone" viewBox="0 0 24 24"><rect x="4" y="6" width="16" height="12" rx="2" stroke-dasharray="3 2.4"/></symbol>
+    <symbol id="i-chan" viewBox="0 0 24 24"><path d="M4.5 17 9.5 8.5l4 4L20 5.5"/><circle cx="4.5" cy="17" r="1.6" fill="currentColor" stroke="none"/><circle cx="9.5" cy="8.5" r="1.6" fill="currentColor" stroke="none"/><circle cx="13.5" cy="12.5" r="1.6" fill="currentColor" stroke="none"/><circle cx="20" cy="5.5" r="1.6" fill="currentColor" stroke="none"/></symbol>
+    <symbol id="i-chan-stroke" viewBox="0 0 24 24"><path d="M4 18 9 9l4 5 7-9"/></symbol>
+    <symbol id="i-chan-seg" viewBox="0 0 24 24"><path d="M4 19 10 7M14 15l6-10" stroke-width="2.2"/></symbol>
+    <symbol id="i-chan-center" viewBox="0 0 24 24"><rect x="4" y="7" width="16" height="10" rx="2" stroke-dasharray="3 2.4"/><path d="M7 12h10"/></symbol>
+    <symbol id="i-regime" viewBox="0 0 24 24"><path d="M4 17 9 12l4 3 7-9M15 6h5v5"/></symbol>
+    <symbol id="i-diverge" viewBox="0 0 24 24"><path d="M4 12h3.5m9 0H20M7.5 12l3-6 3 12 3-6"/></symbol>
+    <symbol id="i-forecast" viewBox="0 0 24 24"><path d="M4 19 20 5" stroke-dasharray="3 2.5"/><path d="M13 5h7v7"/></symbol>
+    <symbol id="i-sequence" viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11M4 5.5 5.2 4.7V8M3.7 11.5h2l-2 2.5h2M3.7 17.5h2l-2 2.5h2"/></symbol>
+    <symbol id="i-expand" viewBox="0 0 24 24"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></symbol>
+    <symbol id="i-collapse" viewBox="0 0 24 24"><path d="m4 4 6 6M10 4v6H4M20 20l-6-6M14 20v-6h6M20 4l-6 6M14 4v6h6M4 20l6-6M10 20v-6H4"/></symbol>
+    <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5.5v13l10-6.5Z" fill="currentColor" stroke="none"/></symbol>
+    <symbol id="i-pause" viewBox="0 0 24 24"><path d="M8.5 5.5v13M15.5 5.5v13" stroke-width="3.2"/></symbol>
+    <symbol id="i-restart" viewBox="0 0 24 24"><path d="M19 12a7 7 0 1 1-2.1-5"/><path d="M19 4v5h-5"/></symbol>
+    <symbol id="i-reset" viewBox="0 0 24 24"><path d="M5 12a7 7 0 1 0 2.1-5"/><path d="M5 4v5h5"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+    <symbol id="i-prev" viewBox="0 0 24 24"><path d="m14.5 6-6 6 6 6"/></symbol>
+    <symbol id="i-next" viewBox="0 0 24 24"><path d="m9.5 6 6 6-6 6"/></symbol>
+  </svg>
+  <div class="ticker" id="indexStrip" aria-label="主要指数最新涨幅">
+    <div class="ticker-inner">
+      <span class="ticker-label">指数</span>
+      <div class="ticker-items" id="indexItems">
+        <span class="ticker-empty">指数行情加载中…</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="app">
+    <header class="topbar">
+      <div class="brand">
+        <span class="logo" aria-hidden="true">T</span>
+        <h1>做T助手</h1>
+      </div>
+      <div class="recent-bar" id="recentBar" hidden>
+        <span class="recent-label">最近</span>
+        <div class="recent-list" id="recentList"></div>
+        <button type="button" class="recent-clear" id="recentClear" title="清空最近查看记录" aria-label="清空最近查看记录">
+          <svg class="icon" aria-hidden="true"><use href="#i-trash"></use></svg>
+        </button>
+      </div>
+    </header>
+
+    <main class="app-main">
+      <form class="controls card" id="searchForm" novalidate>
+        <div class="field field-stock">
+          <label for="codeInput">股票代码</label>
+          <div class="input-row">
+            <input id="codeInput" name="code" type="text" autocomplete="off" spellcheck="false" maxlength="12" placeholder="如 600519 / sh600519">
+            <button class="btn btn-primary btn-icon" type="submit" id="searchBtn" title="查看股票（Enter）" aria-label="查看股票">
+              <svg class="icon" aria-hidden="true"><use href="#i-search"></use></svg>
+            </button>
+            <button type="button" class="btn btn-ghost btn-icon btn-stock-step" id="prevStock" aria-label="上一只最近标的" title="切换到最近列表上一只" disabled>
+              <svg class="icon" aria-hidden="true"><use href="#i-prev"></use></svg>
+            </button>
+            <button type="button" class="btn btn-ghost btn-icon btn-stock-step" id="nextStock" aria-label="下一只最近标的" title="切换到最近列表下一只" disabled>
+              <svg class="icon" aria-hidden="true"><use href="#i-next"></use></svg>
+            </button>
+          </div>
+        </div>
+        <div class="field field-bias">
+          <label for="intraBiasInput">分时乖离</label>
+          <div class="input-affix">
+            <input id="intraBiasInput" type="number" inputmode="decimal" min="0.01" max="50" step="0.01" placeholder="历史自动" autocomplete="off" title="留空则按历史乖离分位自动调整；填写数字则手动优先">
+            <span class="affix" aria-hidden="true">%</span>
+          </div>
+        </div>
+        <div class="field field-bias">
+          <label for="klineBiasInput">K线乖离</label>
+          <div class="input-affix">
+            <input id="klineBiasInput" type="number" inputmode="decimal" min="0.01" max="50" step="0.01" placeholder="历史自动" autocomplete="off" title="留空则按历史乖离分位自动调整；填写数字则手动优先">
+            <span class="affix" aria-hidden="true">%</span>
+          </div>
+        </div>
+        <div class="field field-ma">
+          <label for="maSelect">K线均线</label>
+          <select id="maSelect" class="select">
+            <option value="5">MA5</option>
+            <option value="10">MA10</option>
+            <option value="20" selected>MA20</option>
+            <option value="60">MA60</option>
+            <option value="180">MA180</option>
+            <option value="365">MA365</option>
+          </select>
+        </div>
+        <div class="field field-money">
+          <label for="basePosInput">底仓</label>
+          <div class="input-affix">
+            <input id="basePosInput" type="number" inputmode="decimal" min="0" step="1000" value="100000" autocomplete="off">
+            <span class="affix" aria-hidden="true">元</span>
+          </div>
+        </div>
+        <div class="field field-money">
+          <label for="perTradeInput">单次T金额</label>
+          <div class="input-affix">
+            <input id="perTradeInput" type="number" inputmode="decimal" min="100" step="1000" value="50000" autocomplete="off">
+            <span class="affix" aria-hidden="true">元</span>
+          </div>
+        </div>
+        <div class="field field-ops">
+          <span class="field-label" id="opsLabel">可操作次数</span>
+          <div class="ops-badge" id="opsBadge" aria-labelledby="opsLabel" title="可操作次数 = 底仓 ÷ 单次T金额（向下取整）；T+1 下每个交易日 B、S 各不超过该次数">
+            <b id="opsCount">2</b><span>次/日</span>
+          </div>
+        </div>
+      </form>
+
+      <div class="content-grid">
+        <section class="panel card chart-panel" id="chartPanel" aria-label="行情与图表">
+          <div class="panel-top">
+            <div class="view-tabs" role="tablist" aria-label="图表类型" id="viewTabs">
+              <button type="button" class="view-tab" data-view="intraday" role="tab" aria-selected="true" title="分时图">分时</button>
+              <button type="button" class="view-tab" data-view="1m" role="tab" aria-selected="false" title="1分钟K线">1分K</button>
+              <button type="button" class="view-tab" data-view="5m" role="tab" aria-selected="false" title="5分钟K线">5分K</button>
+              <button type="button" class="view-tab" data-view="30m" role="tab" aria-selected="false" title="30分钟K线">30分K</button>
+              <button type="button" class="view-tab" data-view="d" role="tab" aria-selected="false" title="日K线">日K</button>
+              <button type="button" class="view-tab" data-view="w" role="tab" aria-selected="false" title="周K线">周K</button>
+            </div>
+            <div class="chart-tools">
+              <button type="button" class="toggle-chip" id="tradeMarkToggle" aria-pressed="true" aria-label="做T买卖点标注" title="做T买卖点（B/S）标注：显示 / 隐藏">
+                <svg class="icon" aria-hidden="true"><use href="#i-trade"></use></svg>
+              </button>
+              <button type="button" class="toggle-chip" id="zoneToggle" aria-pressed="true" aria-label="重复区间标注" title="重复价格区间（箱体）：显示 / 隐藏">
+                <svg class="icon" aria-hidden="true"><use href="#i-zone"></use></svg>
+              </button>
+              <button type="button" class="toggle-chip" id="chanPointsToggle" aria-pressed="true" aria-label="缠论买卖点标注" title="缠论买卖点（一买/二买/三买/一卖/二卖/三卖）：显示 / 隐藏">
+                <svg class="icon" aria-hidden="true"><use href="#i-chan"></use></svg>
+              </button>
+              <button type="button" class="toggle-chip" id="chanStrokeToggle" aria-pressed="true" aria-label="缠论笔标注" title="缠论笔与端点：显示 / 隐藏">
+                <svg class="icon" aria-hidden="true"><use href="#i-chan-stroke"></use></svg>
+              </button>
+              <button type="button" class="toggle-chip" id="chanSegmentToggle" aria-pressed="true" aria-label="缠论线段标注" title="缠论线段：显示 / 隐藏">
+                <svg class="icon" aria-hidden="true"><use href="#i-chan-seg"></use></svg>
+              </button>
+              <button type="button" class="toggle-chip" id="chanCenterToggle" aria-pressed="true" aria-label="缠论中枢标注" title="缠论中枢价格区间：显示 / 隐藏">
+                <svg class="icon" aria-hidden="true"><use href="#i-chan-center"></use></svg>
+              </button>
+              <button type="button" class="toggle-chip" id="chanRegimeToggle" aria-pressed="true" aria-label="趋势盘整标注" title="趋势与盘整类型标注：显示 / 隐藏">
+                <svg class="icon" aria-hidden="true"><use href="#i-regime"></use></svg>
+              </button>
+              <button type="button" class="toggle-chip" id="chanDivergenceToggle" aria-pressed="true" aria-label="背驰标注" title="顶背驰（上涨背驰）与底背驰（下跌背驰）：显示 / 隐藏">
+                <svg class="icon" aria-hidden="true"><use href="#i-diverge"></use></svg>
+              </button>
+              <button type="button" class="toggle-chip" id="chanForecastToggle" aria-pressed="true" aria-label="预测笔标注" title="用虚线预测下一笔方向：显示 / 隐藏">
+                <svg class="icon" aria-hidden="true"><use href="#i-forecast"></use></svg>
+              </button>
+              <button type="button" class="toggle-chip" id="seqToggle" aria-pressed="false" aria-label="K线序号" hidden title="分钟K线序号：每个交易日从1开始">
+                <svg class="icon" aria-hidden="true"><use href="#i-sequence"></use></svg>
+              </button>
+              <button type="button" class="toggle-chip fs-btn" id="fullscreenBtn" aria-pressed="false" aria-label="整屏查看" title="整屏查看（Esc 退出）">
+                <svg class="icon fs-icon" aria-hidden="true"><use id="fullscreenIconUse" href="#i-expand"></use></svg>
+              </button>
+              <div class="chart-meta" id="chartMeta">--</div>
+            </div>
+          </div>
+
+          <div class="quote">
+            <div class="quote-main">
+              <div class="quote-title">
+                <h2 id="stockName">--</h2>
+                <span class="pill" id="stockCode">------</span>
+                <span class="pill pill-market" id="marketTag">--</span>
+                <span class="status-pill" id="statusPill"><i class="status-dot" aria-hidden="true"></i><span id="statusText">加载中</span></span>
+              </div>
+              <div class="quote-price flat" id="quotePrice">
+                <span class="last-price" id="lastPrice">--</span>
+                <span class="delta" id="deltaText"><span id="deltaAbs">--</span><span id="deltaPct">--</span></span>
+              </div>
+              <div class="quote-sub">
+                <span>昨收 <b id="preCloseText">--</b></span>
+                <span>均价 <b id="avgText">--</b></span>
+                <span id="dataDateText"></span>
+              </div>
+            </div>
+            <dl class="quote-stats">
+              <div><dt>今开</dt><dd id="openText">--</dd></div>
+              <div><dt>最高</dt><dd id="highText">--</dd></div>
+              <div><dt>最低</dt><dd id="lowText">--</dd></div>
+              <div><dt>成交量</dt><dd id="volumeText">--</dd></div>
+              <div><dt>成交额</dt><dd id="amountText">--</dd></div>
+            </dl>
+          </div>
+
+          <div class="chart-bar">
+            <div class="legend" id="legendIntra" aria-label="图例">
+              <span class="legend-item"><i class="key key-line key-price" aria-hidden="true"></i>分时</span>
+              <span class="legend-item"><i class="key key-line key-avg" aria-hidden="true"></i>均价</span>
+              <span class="legend-item"><span class="mini-tag tag-b" aria-hidden="true">B</span>买入</span>
+              <span class="legend-item"><span class="mini-tag tag-s" aria-hidden="true">S</span>卖出</span>
+              <span class="legend-sep" aria-hidden="true"></span>
+              <span class="legend-item"><i class="key key-chan-stroke" aria-hidden="true"></i>笔</span>
+              <span class="legend-item"><i class="key key-chan-seg" aria-hidden="true"></i>线段</span>
+              <span class="legend-item"><i class="key key-chan-center" aria-hidden="true"></i>中枢</span>
+              <span class="legend-item"><i class="key key-chan-div-top" aria-hidden="true"></i>顶背驰</span>
+              <span class="legend-item"><i class="key key-chan-div-bottom" aria-hidden="true"></i>底背驰</span>
+              <span class="legend-item"><i class="key key-forecast" aria-hidden="true"></i>预测笔</span>
+              <span class="legend-sep" aria-hidden="true"></span>
+              <span class="legend-item"><i class="key key-line key-price" aria-hidden="true"></i>DIF</span>
+              <span class="legend-item"><i class="key key-line key-avg" aria-hidden="true"></i>DEA</span>
+              <span class="legend-item"><i class="key key-bars" aria-hidden="true"></i>MACD</span>
+            </div>
+            <div class="legend" id="legendKline" aria-label="图例" hidden>
+              <span class="legend-item"><i class="key key-candle" aria-hidden="true"></i>K线</span>
+              <span class="legend-item"><i class="key key-line key-avg" aria-hidden="true"></i><span id="legendMa">MA20</span></span>
+              <span class="legend-item"><span class="mini-tag tag-b" aria-hidden="true">B</span>买入</span>
+              <span class="legend-item"><span class="mini-tag tag-s" aria-hidden="true">S</span>卖出</span>
+              <span class="legend-item"><i class="key key-box" aria-hidden="true"></i>重复区间</span>
+              <span class="legend-item"><i class="key key-chan-stroke" aria-hidden="true"></i>笔</span>
+              <span class="legend-item"><i class="key key-chan-seg" aria-hidden="true"></i>线段</span>
+              <span class="legend-item"><i class="key key-chan-center" aria-hidden="true"></i>中枢</span>
+              <span class="legend-item"><i class="key key-chan-div-top" aria-hidden="true"></i>顶背驰</span>
+              <span class="legend-item"><i class="key key-chan-div-bottom" aria-hidden="true"></i>底背驰</span>
+              <span class="legend-item"><i class="key key-forecast" aria-hidden="true"></i>预测笔</span>
+              <span class="legend-sep" aria-hidden="true"></span>
+              <span class="legend-item"><i class="key key-line key-price" aria-hidden="true"></i>DIF</span>
+              <span class="legend-item"><i class="key key-line key-avg" aria-hidden="true"></i>DEA</span>
+              <span class="legend-item"><i class="key key-bars" aria-hidden="true"></i>MACD</span>
+            </div>
+          </div>
+
+          <div class="subbar" id="subbar">
+            <div class="seg" role="group" aria-label="分时范围" id="rangeTabs">
+              <button type="button" class="seg-btn" data-range="1d" aria-pressed="true" title="查看近 1 日分时">1日</button>
+              <button type="button" class="seg-btn" data-range="5d" aria-pressed="false" title="查看近 5 日分时">5日</button>
+              <button type="button" class="seg-btn" data-range="10d" aria-pressed="false" title="查看近 10 日分时">10日</button>
+            </div>
+            <select id="dateSelect" class="select select-date" aria-label="切换历史分时">
+              <option value="">历史分时…</option>
+            </select>
+            <span class="grain-note" id="grainNote"></span>
+            <div class="sim-group" id="simGroup">
+              <button type="button" class="btn btn-sim btn-icon" id="simBtn" aria-label="模拟回放" title="模拟回放" disabled>
+                <svg class="icon" aria-hidden="true"><use id="simIconUse" href="#i-play"></use></svg>
+              </button>
+              <select id="speedSelect" class="select select-speed" aria-label="模拟倍速" disabled>
+                <option value="1">1×</option>
+                <option value="2">2×</option>
+                <option value="4" selected>4×</option>
+                <option value="8">8×</option>
+                <option value="16">16×</option>
+              </select>
+              <button type="button" class="btn btn-ghost btn-sm btn-icon" id="simResetBtn" aria-label="重置模拟回放" title="重置模拟回放" disabled>
+                <svg class="icon" aria-hidden="true"><use href="#i-reset"></use></svg>
+              </button>
+            </div>
+          </div>
+
+          <div class="chart-wrap" id="chartWrap">
+            <div id="chart" class="chart" role="img" aria-label="行情图表"></div>
+            <div class="chart-overlay" id="chartOverlay" hidden>
+              <div class="overlay-box">
+                <div class="spinner" id="overlaySpinner" aria-hidden="true"></div>
+                <p class="overlay-title" id="overlayTitle"></p>
+                <p class="overlay-detail" id="overlayDetail"></p>
+                <button type="button" class="btn btn-primary btn-icon" id="retryBtn" aria-label="重新加载行情" title="重新加载行情" hidden>
+                  <svg class="icon" aria-hidden="true"><use href="#i-restart"></use></svg>
+                </button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <aside class="side-panel" aria-label="做T计划">
+          <section class="panel card plan-card">
+            <div class="plan-head">
+              <div class="plan-title">
+                <h2>做T明细</h2>
+                <span class="count-pill" id="signalCount">0 次</span>
+              </div>
+              <span class="trade-total" id="tradeTotal" hidden></span>
+            </div>
+            <p class="fee-note" id="feeNote">佣金 万分之0.86 · 普通每笔最低 5 元 · ETF 免五</p>
+            <div class="plan-usage" id="usageChips" hidden>
+              <span class="usage-chip usage-b">B <b id="usageB">0/2</b></span>
+              <span class="usage-chip usage-s">S <b id="usageS">0/2</b></span>
+              <span class="usage-note" id="usageNote"></span>
+            </div>
+            <p class="plan-hint" id="signalHint"></p>
+            <div class="trade-list" id="signalList" aria-live="polite"></div>
+          </section>
+        </aside>
+      </div>
+    </main>
+  </div>
+
+  <div class="toast" id="toast" role="alert" aria-live="assertive" hidden></div>
+
+  <script src="./vendor/echarts.min.js"></script>
+  <script type="module" src="./app.js"></script>
+</body>
+</html>
