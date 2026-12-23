@@ -4479,6 +4479,14 @@ el.recentList.addEventListener('click', (e) => {
   loadStock(raw);
 });
 
+// 右键最近查看标签直接移除该标的（与点 × 删除等价），不必先移开再找按钮
+el.recentList.addEventListener('contextmenu', (e) => {
+  const chip = e.target.closest('.recent-chip');
+  if (!chip?.dataset.symbol) return;
+  e.preventDefault();
+  removeRecent(chip.dataset.symbol);
+});
+
 el.recentClear.addEventListener('click', () => {
   state.recent = [];
   saveRecent();
