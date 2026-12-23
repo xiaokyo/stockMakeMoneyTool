@@ -335,11 +335,16 @@ function renderIndices(snapshot) {
     state.indexNodes = items.map(() => {
       const wrap = document.createElement('span');
       wrap.className = 'idx-item';
+      const clock = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      clock.className = 'icon idx-clock';
+      clock.setAttribute('aria-hidden', 'true');
+      clock.innerHTML = '<use href="#i-clock"></use>';
+      clock.hidden = true;
       const name = document.createElement('span');
       name.className = 'idx-name';
       const pct = document.createElement('span');
       pct.className = 'idx-pct';
-      wrap.append(name, pct);
+      wrap.append(clock, name, pct);
       // A 股指数可点击：直接在主图加载该指数的分时 / K 线（海外指数不支持行情接口，不可点）
       wrap.addEventListener('click', () => {
         const cur = state.indices?.items?.[i];
@@ -348,7 +353,7 @@ function renderIndices(snapshot) {
         loadStock(cur.symbol);
       });
       el.indexItems.append(wrap);
-      return { wrap, name, pct };
+      return { wrap, name, pct, clock };
     });
   }
   for (let i = 0; i < items.length; i++) {
@@ -366,6 +371,8 @@ function renderIndices(snapshot) {
     const aShare = /^(sh|sz|bj)/.test(it.symbol || '');
     const clickable = `idx-item${aShare ? ' is-clickable' : ''}`;
     if (node.wrap.className !== clickable) node.wrap.className = clickable;
+    // 海外指数显示时钟图标：提示其行情是按当地交易日的收盘/延迟数据
+    if (node.clock.hidden === aShare) node.clock.hidden = !aShare;
     const itemDate = it.date || snapshot.date;
     const title = `${name} ${priceText} ${pctText}${itemDate ? ` · ${itemDate}` : ''}${aShare ? ' · 点击查看该指数' : ''}`;
     if (node.wrap.title !== title) node.wrap.title = title;
