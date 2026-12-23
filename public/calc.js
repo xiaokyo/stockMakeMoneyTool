@@ -1359,6 +1359,12 @@ export function changePct(price, preClose) {
   return ((price - preClose) / preClose) * 100;
 }
 
+/** 振幅（%）：(最高 − 最低) ÷ 昨收 × 100；昨收非正数或高低价非法时返回 NaN。 */
+export function amplitudePct(high, low, preClose) {
+  if (!Number.isFinite(high) || !Number.isFinite(low) || !(preClose > 0)) return NaN;
+  return ((high - low) / preClose) * 100;
+}
+
 /** 金额（元）带正负号，保留两位小数并使用千分位；四舍五入到分后为零时不带符号。 */
 export function formatSignedMoney(value) {
   if (!Number.isFinite(value)) return '--';

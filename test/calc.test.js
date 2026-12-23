@@ -41,6 +41,7 @@ import {
   formatPrice,
   formatSigned,
   changePct,
+  amplitudePct,
   formatVolume,
   formatAmount,
   formatCompact,
@@ -692,6 +693,11 @@ test('格式化函数', () => {
   assert.equal(formatSigned(0, 2), '0.00');
   assert.ok(Math.abs(changePct(10.2, 10) - 2) < 1e-9);
   assert.ok(Number.isNaN(changePct(10, 0)));
+  // 振幅 = (高 − 低) / 昨收 × 100；昨收非正或价格非法返回 NaN
+  assert.ok(Math.abs(amplitudePct(10.5, 9.5, 10) - 10) < 1e-9);
+  assert.equal(amplitudePct(10.5, 10.5, 10), 0);
+  assert.ok(Number.isNaN(amplitudePct(10, 9, 0)));
+  assert.ok(Number.isNaN(amplitudePct(NaN, 9, 10)));
   assert.equal(formatVolume(33470), '3.35万手');
   assert.equal(formatVolume(1040), '1,040手');
   assert.equal(formatVolume(0), '--');
