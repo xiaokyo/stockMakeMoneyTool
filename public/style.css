@@ -153,6 +153,17 @@ button:disabled {
   font-variant-numeric: tabular-nums;
 }
 
+/* A 股指数可点击查看主图行情；海外指数不可点 */
+.idx-item.is-clickable {
+  cursor: pointer;
+  border-radius: 4px;
+  padding: 2px 3px;
+  margin: -2px -3px;
+}
+.idx-item.is-clickable:hover .idx-name {
+  color: var(--accent, #7aa2ff);
+}
+
 .idx-name {
   color: #9aa4b3;
 }
