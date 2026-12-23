@@ -10,7 +10,8 @@
     "build:market-core": "node scripts/build-market-core.mjs",
     "test": "node --test",
     "app:dev": "node scripts/tauri.mjs dev",
-    "app:build": "node scripts/tauri.mjs build"
+    "app:build": "node scripts/tauri.mjs build",
+    "tauri": "node scripts/tauri.mjs"
   },
   "engines": {
     "node": ">=20"
