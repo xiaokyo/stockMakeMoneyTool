@@ -27,7 +27,6 @@
   "bundle": {
     "active": true,
     "targets": ["app", "dmg", "nsis"],
-    "createUpdaterArtifacts": false,
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",
@@ -36,16 +35,5 @@
       "icons/icon.png",
       "icons/icon.ico"
     ]
-  },
-  "plugins": {
-    "updater": {
-      "endpoints": [
-        "https://github.com/xiaokyo/stockMakeMoneyTool/releases/latest/download/latest.json"
-      ],
-      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDY5RjI5NDczRDZFOTE3NjQKUldSa0YrbldjNVR5YVQ3OGs4akhteHhQVnB1RjZpSlp1cmZBNmsvc216UHVxOU01VjZGL1VjRWUK",
-      "windows": {
-        "installMode": "passive"
-      }
-    }
   }
 }

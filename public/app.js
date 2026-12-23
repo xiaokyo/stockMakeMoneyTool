@@ -1915,42 +1915,10 @@ const APP_VERSION = '1.1.12';
 const RELEASES_URL = 'https://github.com/xiaokyo/stockMakeMoneyTool/releases';
 const RELEASES_API = 'https://api.github.com/repos/xiaokyo/stockMakeMoneyTool/releases/latest';
 
-/** 桌面端：用 Tauri updater 插件做真正的应用内更新——弹窗确认 → 增量下载签名更新包 → 安装 → 重启生效。 */
-async function checkUpdateTauri() {
-  const tauri = globalThis.__TAURI__;
-  const update = await tauri.updater.check();
-  if (!update?.available) {
-    showToast(`已是最新版本（v${APP_VERSION}）`);
-    return;
-  }
-  const version = update.version || '';
-  const notes = String(update.body || '').trim();
-  const confirmed = await tauri.dialog.confirm(
-    `发现新版本 v${version}（当前 v${APP_VERSION}）${notes ? `\n\n${notes.slice(0, 300)}` : ''}\n\n是否立即下载并重启更新？`,
-    { title: '做T工具更新', kind: 'info', okLabel: '立即更新', cancelLabel: '稍后' },
-  );
-  if (!confirmed) return;
-  showToast('正在下载更新…');
-  await update.downloadAndInstall((event) => {
-    if (event?.event === 'Started' && event.data?.contentLength) {
-      const mb = (event.data.contentLength / 1024 / 1024).toFixed(1);
-      showToast(`正在下载更新（${mb} MB）…`);
-    } else if (event?.event === 'Finished') {
-      showToast('更新下载完成，正在安装…');
-    }
-  });
-  showToast('安装完成，即将重启应用…');
-  await tauri.process.relaunch();
-}
-
-/** 浏览器版：查询 GitHub 最新 Release，比较版本号；有新版时提示并打开下载页。 */
+/** 查询 GitHub 最新 Release，比较版本号；有新版时提示并打开下载页。 */
 async function checkForUpdate() {
   showToast('正在检查更新…');
   try {
-    if (isTauriRuntime() && globalThis.__TAURI__.updater?.check) {
-      await checkUpdateTauri();
-      return;
-    }
     const res = await fetch(RELEASES_API, { headers: { Accept: 'application/vnd.github+json' } });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const data = await res.json();
