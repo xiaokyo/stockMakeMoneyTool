@@ -42,7 +42,7 @@
       "endpoints": [
         "https://github.com/xiaokyo/stockMakeMoneyTool/releases/latest/download/latest.json"
       ],
-      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDBFOUU0MkZCMkFBMTEwNEEKUldSS0VLRXErMEtlRG0wWkF2WTJNOXRHZ3AyYWV1eGRic1Y1WmR1aWlDdkFtTWpLcUdqZDJySUIK",
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDY5RjI5NDczRDZFOTE3NjQKUldSa0YrbldjNVR5YVQ3OGs4akhteHhQVnB1RjZpSlp1cmZBNmsvc216UHVxOU01VjZGL1VjRWUK",
       "windows": {
         "installMode": "passive"
       }
