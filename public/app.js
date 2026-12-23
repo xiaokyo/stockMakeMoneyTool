@@ -4370,7 +4370,18 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && state.fullscreen) {
     e.preventDefault();
     exitChartFullscreen();
+    return;
   }
+  // ←/→ 在最近查看列表中循环切换上一只/下一只标的；输入类控件聚焦时不拦截
+  if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+  const target = e.target;
+  if (target instanceof HTMLElement) {
+    const tag = target.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target.isContentEditable) return;
+  }
+  if (e.altKey || e.ctrlKey || e.metaKey) return;
+  switchRecentStock(e.key === 'ArrowRight' ? 1 : -1);
+  e.preventDefault();
 });
 
 document.addEventListener('fullscreenchange', () => {
