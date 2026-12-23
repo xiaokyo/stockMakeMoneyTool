@@ -34,6 +34,7 @@ import {
   formatSigned,
   formatSignedMoney,
   changePct,
+  amplitudePct,
   formatVolume,
   formatAmount,
   formatCompact,
@@ -2841,7 +2842,7 @@ function klineTooltipFormatter(params) {
   const dec = k.decimal;
   const prev = idx > 0 ? k.bars[idx - 1][4] : open;
   const pct = changePct(close, prev);
-  const amp = prev > 0 ? ((high - low) / prev) * 100 : NaN;
+  const amp = amplitudePct(high, low, prev);
   const dir = pct > 0 ? 'up' : pct < 0 ? 'down' : 'flat';
   const maArr = currentKlineMa();
   const maVal = maArr[idx];
