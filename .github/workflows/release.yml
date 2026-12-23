@@ -1,0 +1,46 @@
+name: Release
+
+# push 一个 v* 版本 tag（如 v1.1.12）即自动构建 macOS（M 系列 + Intel）与 Windows 安装包，并发布到 GitHub Releases。
+# 应用内「检查更新」按钮会读取该 Release 的最新 tag 提示用户升级。
+on:
+  push:
+    tags:
+      - 'v*'
+
+jobs:
+  build:
+    permissions:
+      contents: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: macos-latest
+            args: '--target aarch64-apple-darwin'
+          - platform: macos-latest
+            args: '--target x86_64-apple-darwin'
+          - platform: windows-latest
+            args: ''
+    runs-on: ${{ matrix.platform }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.platform == 'macos-latest' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
+      - name: Install npm dependencies
+        run: npm install
+      - name: Build and upload release
+        uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          tagName: ${{ github.ref_name }}
+          releaseName: '做T工具 ${{ github.ref_name }}'
+          releaseBody: '下载说明：macOS Apple Silicon（M1/M2/M3…）选 aarch64.dmg；Intel Mac 选 x64.dmg；Windows 选 nsis 安装包（.exe）。'
+          releaseDraft: false
+          prerelease: false
+          args: ${{ matrix.args }}

@@ -178,6 +178,12 @@ npm start
 - **静态文件内存缓存**：按 mtime + size 校验，文件未变化时直接复用内存中的 Buffer，热路径不再重复读盘（echarts.min.js 约 1.12MB）。
 - **/api 转发失败自动重试**：转发到行情内核失败时先杀掉内核触发重启并重试一次，仍失败才对前端返回 503，减少偶发抖动导致的报错。
 
+## 自动更新与多平台安装包
+
+- 图表工具栏的「检查更新」按钮（刷新图标）会查询 GitHub Releases 的最新版本（`api.github.com`），与内置版本号（`app.js` 的 `APP_VERSION`，随 `package.json` 同步更新）比较；有新版时 toast 提示并打开下载页，桌面端与浏览器版通用。
+- **发版流程**：更新代码并合并到 main 后，把 `package.json` / `tauri.conf.json` / `app.js` 三处版本号一起提高，然后 `git tag vX.Y.Z && git push origin vX.Y.Z`，GitHub Actions（`.github/workflows/release.yml`）会自动构建 **macOS（Apple Silicon aarch64 + Intel x64 的 .dmg）** 与 **Windows（NSIS 安装包 .exe）** 并发布到 Releases，用户点击应用内「检查更新」即可发现并下载新版本。
+- 注意：`bundle.targets` 现为 `["app", "dmg", "nsis"]`（CI 打包需要）；Windows 本地 `npm run app:build` 除便携版 `stock-t-tool.exe` 外会额外生成 NSIS 安装包，不影响便携版用法。
+
 ## 数据源与接口
 
 均为免 Key 的公开行情接口。行情抓取、数据整理与接口逻辑只保留 Rust 一份实现：桌面端经 Rust 库（`api_get` 命令）直接调用；浏览器版由 Node 启动本地 `market-core` sidecar，再把 `/api/*` 原样转发给 sidecar。两种运行方式返回结构一致（浏览器版接口如下）：

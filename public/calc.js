@@ -1451,6 +1451,19 @@ export function tradesToCsv(trades) {
   return `\ufeff${[header, ...rows].map((r) => r.map(esc).join(',')).join('\n')}`;
 }
 
+/** 版本号比较（点分数字，如 '1.2.10' vs '1.1.9'）：a 新返回 1，相同 0，b 新返回 -1。非数字段按 0 处理。 */
+export function compareVersions(a, b) {
+  const pa = String(a || '').trim().split('.');
+  const pb = String(b || '').trim().split('.');
+  const n = Math.max(pa.length, pb.length);
+  for (let i = 0; i < n; i++) {
+    const x = parseInt(pa[i], 10) || 0;
+    const y = parseInt(pb[i], 10) || 0;
+    if (x !== y) return x > y ? 1 : -1;
+  }
+  return 0;
+}
+
 /** 做T统计：次数、胜率（净收益 > 0 记胜）、平均做T幅度、单次最佳/最差净收益。trades 为配对好的 trades 数组。 */
 export function tradeStats(trades) {
   const list = Array.isArray(trades) ? trades : [];

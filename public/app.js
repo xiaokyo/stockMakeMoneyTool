@@ -28,6 +28,7 @@ import {
   sessionMinutes,
   filterNearSignals,
   barSequence,
+  compareVersions,
   tradesToCsv,
   tradeStats,
   formatPrice,
@@ -178,6 +179,7 @@ const el = {
   fullscreenBtn: $('fullscreenBtn'),
   fullscreenIconUse: $('fullscreenIconUse'),
   shareBtn: $('shareBtn'),
+  updateBtn: $('updateBtn'),
   chartWrap: $('chartWrap'),
   chart: $('chart'),
   tradeMarkToggle: $('tradeMarkToggle'),
@@ -1905,6 +1907,32 @@ async function copyShareLink() {
     const ok = document.execCommand('copy');
     ta.remove();
     showToast(ok ? `分享链接已复制：${state.symbol}` : `复制失败，请手动复制：${url}`);
+  }
+}
+
+/** 当前应用版本：随 package.json / tauri.conf.json 一起手动更新，用于「检查更新」比较。 */
+const APP_VERSION = '1.1.11';
+const RELEASES_URL = 'https://github.com/xiaokyo/stockMakeMoneyTool/releases';
+const RELEASES_API = 'https://api.github.com/repos/xiaokyo/stockMakeMoneyTool/releases/latest';
+
+/** 查询 GitHub 最新 Release，比较版本号；有新版时提示并打开下载页。桌面端与浏览器版通用。 */
+async function checkForUpdate() {
+  showToast('正在检查更新…');
+  try {
+    const res = await fetch(RELEASES_API, { headers: { Accept: 'application/vnd.github+json' } });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const data = await res.json();
+    const tag = String(data.tag_name || '').replace(/^v/i, '').trim();
+    const htmlUrl = data.html_url || RELEASES_URL;
+    if (!tag) throw new Error('未获取到版本信息');
+    if (compareVersions(tag, APP_VERSION) > 0) {
+      showToast(`发现新版本 v${tag}（当前 v${APP_VERSION}），正在打开下载页…`);
+      window.open(htmlUrl, '_blank');
+    } else {
+      showToast(`已是最新版本（v${APP_VERSION}）`);
+    }
+  } catch (err) {
+    showToast(`检查更新失败：${err.message}，可手动到 GitHub Releases 下载`);
   }
 }
 
@@ -4337,6 +4365,7 @@ el.simBtn.addEventListener('click', startOrToggleSim);
 el.simResetBtn.addEventListener('click', resetSim);
 el.exportCsvBtn.addEventListener('click', exportTradesCsv);
 el.shareBtn.addEventListener('click', copyShareLink);
+el.updateBtn.addEventListener('click', checkForUpdate);
 el.speedSelect.addEventListener('change', () => {
   state.sim.speed = Number(el.speedSelect.value) || 1;
   if (state.sim.active && state.sim.playing) scheduleSimTick();
