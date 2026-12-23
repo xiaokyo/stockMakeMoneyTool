@@ -338,6 +338,13 @@ function renderIndices(snapshot) {
       const pct = document.createElement('span');
       pct.className = 'idx-pct';
       wrap.append(name, pct);
+      // A 股指数可点击：直接在主图加载该指数的分时 / K 线（海外指数不支持行情接口，不可点）
+      wrap.addEventListener('click', () => {
+        const cur = state.indices?.items?.[i];
+        if (!cur || !/^(sh|sz|bj)/.test(cur.symbol || '')) return;
+        el.codeInput.value = cur.symbol;
+        loadStock(cur.symbol);
+      });
       el.indexItems.append(wrap);
       return { wrap, name, pct };
     });
@@ -354,8 +361,11 @@ function renderIndices(snapshot) {
     const cls = `idx-pct ${dir}`;
     if (node.pct.className !== cls) node.pct.className = cls;
     const priceText = Number.isFinite(it.price) ? formatPrice(it.price, 2) : '--';
+    const aShare = /^(sh|sz|bj)/.test(it.symbol || '');
+    const clickable = `idx-item${aShare ? ' is-clickable' : ''}`;
+    if (node.wrap.className !== clickable) node.wrap.className = clickable;
     const itemDate = it.date || snapshot.date;
-    const title = `${name} ${priceText} ${pctText}${itemDate ? ` · ${itemDate}` : ''}`;
+    const title = `${name} ${priceText} ${pctText}${itemDate ? ` · ${itemDate}` : ''}${aShare ? ' · 点击查看该指数' : ''}`;
     if (node.wrap.title !== title) node.wrap.title = title;
   }
 }
