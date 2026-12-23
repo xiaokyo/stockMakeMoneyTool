@@ -168,6 +168,16 @@ button:disabled {
   color: #9aa4b3;
 }
 
+/* 海外指数前的时钟图标：区分海外市场（收盘 / 延迟数据，不可点击） */
+.idx-clock {
+  width: 11px;
+  height: 11px;
+  align-self: center;
+  color: #8b93a3;
+  opacity: 0.8;
+  flex: none;
+}
+
 .idx-pct {
   font-weight: 700;
   letter-spacing: 0.01em;
