@@ -16,6 +16,8 @@ const PUBLIC_FILES = new Set([
   '/index.html',
   '/style.css',
   '/app.js',
+  '/alerts.js',
+  '/index-ticker.js',
   '/calc.js',
   '/preferences.js',
   '/favicon.svg',

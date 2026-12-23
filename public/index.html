@@ -35,6 +35,9 @@
     <symbol id="i-prev" viewBox="0 0 24 24"><path d="m14.5 6-6 6 6 6"/></symbol>
     <symbol id="i-next" viewBox="0 0 24 24"><path d="m9.5 6 6 6-6 6"/></symbol>
     <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 7.5V12l3 2"/></symbol>
+    <symbol id="i-bell" viewBox="0 0 24 24"><path d="M6.2 16.2h11.6l-1.5-2V10a4.3 4.3 0 0 0-8.6 0v4.2Z"/><path d="M10 19a2.2 2.2 0 0 0 4 0M12 3v1.2"/></symbol>
+    <symbol id="i-volume" viewBox="0 0 24 24"><path d="M4 9.5h3.2l3.8-3v11l-3.8-3H4z"/><path d="M14.5 9.2a4 4 0 0 1 0 5.6M17.2 6.5a7.8 7.8 0 0 1 0 11"/></symbol>
+    <symbol id="i-mute" viewBox="0 0 24 24"><path d="M4 9.5h3.2l3.8-3v11l-3.8-3H4z"/><path d="m15 9.5 5 5M20 9.5l-5 5"/></symbol>
   </svg>
   <div class="ticker" id="indexStrip" aria-label="主要指数最新涨幅">
     <div class="ticker-inner">
@@ -287,6 +290,38 @@
 
         <aside class="side-panel" aria-label="做T计划">
           <section class="panel card plan-card">
+            <section class="alert-panel" aria-label="到价提醒">
+              <div class="alert-head">
+                <button type="button" class="alert-fold" id="alertFoldBtn" aria-expanded="true" aria-controls="alertBody" title="收起到价提醒">
+                  <svg class="icon alert-bell" aria-hidden="true"><use href="#i-bell"></use></svg>
+                  <span class="alert-title">到价提醒</span>
+                  <span class="alert-state" id="alertState">未设置</span>
+                  <svg class="icon alert-caret" aria-hidden="true"><use href="#i-next"></use></svg>
+                </button>
+                <button type="button" class="alert-sound" id="alertSoundBtn" aria-pressed="true" aria-label="到价提醒声音：开" title="到价提醒声音：开">
+                  <svg class="icon" aria-hidden="true"><use id="alertSoundIcon" href="#i-volume"></use></svg>
+                </button>
+              </div>
+              <div class="alert-body" id="alertBody">
+                <div class="alert-row" data-direction="upper">
+                  <label for="alertUpperInput"><i class="alert-dot" aria-hidden="true"></i>上破</label>
+                  <div class="alert-field">
+                    <input class="alert-input" id="alertUpperInput" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" maxlength="16" placeholder="高于现价" disabled aria-label="上破提醒价">
+                    <span class="alert-unit" aria-hidden="true">元</span>
+                  </div>
+                  <button type="button" class="alert-badge is-empty" id="alertUpperBadge" disabled aria-label="上破提醒未设置">未设置</button>
+                </div>
+                <div class="alert-row" data-direction="lower">
+                  <label for="alertLowerInput"><i class="alert-dot" aria-hidden="true"></i>下破</label>
+                  <div class="alert-field">
+                    <input class="alert-input" id="alertLowerInput" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" maxlength="16" placeholder="低于现价" disabled aria-label="下破提醒价">
+                    <span class="alert-unit" aria-hidden="true">元</span>
+                  </div>
+                  <button type="button" class="alert-badge is-empty" id="alertLowerBadge" disabled aria-label="下破提醒未设置">未设置</button>
+                </div>
+                <p class="alert-hint" id="alertHint">加载行情后可设置到价提醒。</p>
+              </div>
+            </section>
             <div class="plan-head">
               <div class="plan-title">
                 <h2>做T明细</h2>

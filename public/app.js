@@ -45,6 +45,20 @@ import {
   isEtfSecurity,
 } from './calc.js';
 import { loadLastStock, resolveInitialStock, saveLastStock } from './preferences.js';
+import { createIndexTicker } from './index-ticker.js';
+import {
+  ALERT_DIRECTIONS,
+  countPriceAlerts,
+  evaluatePriceAlerts,
+  getPriceAlertEntry,
+  loadPriceAlerts,
+  parseAlertPrice,
+  rearmPriceAlert,
+  removePriceAlert,
+  savePriceAlerts,
+  setPriceAlert,
+  validateAlertTarget,
+} from './alerts.js';
 
 const COLORS = {
   price: '#257de0',
@@ -113,6 +127,9 @@ const AUTO_BIAS_MIN_SAMPLES = 20;
 const AUTO_BIAS_QUANTILE = 0.8;
 const AUTO_BIAS_MIN_FACTOR = 0.3;
 const AUTO_BIAS_MAX_FACTOR = 4;
+const ALERT_LABEL = { upper: '上破', lower: '下破' };
+const ALERT_POLL_LIVE_MS = 3000;
+const ALERT_POLL_RETRY_MS = 5000;
 
 const CLOCK_FMT = new Intl.DateTimeFormat('en-GB', {
   timeZone: 'Asia/Shanghai',
@@ -124,6 +141,15 @@ const CLOCK_FMT = new Intl.DateTimeFormat('en-GB', {
 const BJ_CLOCK = new Intl.DateTimeFormat('en-GB', {
   timeZone: 'Asia/Shanghai',
   weekday: 'short',
+  hour: '2-digit',
+  minute: '2-digit',
+  second: '2-digit',
+  hourCycle: 'h23',
+});
+const ALERT_TIME_FMT = new Intl.DateTimeFormat('en-GB', {
+  timeZone: 'Asia/Shanghai',
+  month: '2-digit',
+  day: '2-digit',
   hour: '2-digit',
   minute: '2-digit',
   second: '2-digit',
@@ -212,6 +238,16 @@ const el = {
   toast: $('toast'),
   exportCsvBtn: $('exportCsvBtn'),
   tradeStats: $('tradeStats'),
+  alertFoldBtn: $('alertFoldBtn'),
+  alertState: $('alertState'),
+  alertSoundBtn: $('alertSoundBtn'),
+  alertSoundIcon: $('alertSoundIcon'),
+  alertBody: $('alertBody'),
+  alertUpperInput: $('alertUpperInput'),
+  alertLowerInput: $('alertLowerInput'),
+  alertUpperBadge: $('alertUpperBadge'),
+  alertLowerBadge: $('alertLowerBadge'),
+  alertHint: $('alertHint'),
 };
 
 const CHAN_TOGGLE_FIELDS = [
@@ -237,7 +273,6 @@ const state = {
   basePosition: DEFAULT_BASE_POSITION,
   perTrade: DEFAULT_PER_TRADE,
   indices: null,
-  indexNodes: null,
   indexTimer: null,
   indexSeq: 0,
   quote: null,
@@ -278,7 +313,22 @@ const state = {
   lastTradeDec: 2,
   fullscreen: false,
   fullscreenRaf: 0,
+  alerts: {},
+  alertQuote: null,
+  alertSound: true,
+  alertCollapsed: false,
+  alertTimer: null,
+  alertAbort: null,
 };
+
+const indexTicker = createIndexTicker({
+  document,
+  container: el.indexItems,
+  onSelect(symbol) {
+    el.codeInput.value = symbol;
+    loadStock(symbol);
+  },
+});
 
 const chart = echarts.init(el.chart, null, { renderer: 'canvas' });
 const klineMaCache = { closes: null, period: 0, values: [] };
@@ -320,66 +370,11 @@ function msUntilNextSessionOpen(nowMs = Date.now()) {
 
 // ---------- 顶部指数条 ----------
 function renderIndexMessage(message) {
-  const span = document.createElement('span');
-  span.className = 'ticker-empty';
-  span.textContent = message;
-  el.indexItems.replaceChildren(span);
-  state.indexNodes = null;
+  indexTicker.showMessage(message);
 }
 
 function renderIndices(snapshot) {
-  const items = snapshot && Array.isArray(snapshot.items) ? snapshot.items : [];
-  if (!items.length) {
-    renderIndexMessage('指数行情暂不可用');
-    return;
-  }
-  if (!state.indexNodes || state.indexNodes.length !== items.length) {
-    el.indexItems.replaceChildren();
-    state.indexNodes = items.map(() => {
-      const wrap = document.createElement('span');
-      wrap.className = 'idx-item';
-      const clock = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-      clock.className = 'icon idx-clock';
-      clock.setAttribute('aria-hidden', 'true');
-      clock.innerHTML = '<use href="#i-clock"></use>';
-      clock.hidden = true;
-      const name = document.createElement('span');
-      name.className = 'idx-name';
-      const pct = document.createElement('span');
-      pct.className = 'idx-pct';
-      wrap.append(clock, name, pct);
-      // A 股指数可点击：直接在主图加载该指数的分时 / K 线（海外指数不支持行情接口，不可点）
-      wrap.addEventListener('click', () => {
-        const cur = state.indices?.items?.[i];
-        if (!cur || !/^(sh|sz|bj)/.test(cur.symbol || '')) return;
-        el.codeInput.value = cur.symbol;
-        loadStock(cur.symbol);
-      });
-      el.indexItems.append(wrap);
-      return { wrap, name, pct, clock };
-    });
-  }
-  for (let i = 0; i < items.length; i++) {
-    const it = items[i];
-    const node = state.indexNodes[i];
-    const name = it.name || it.code || '--';
-    const hasPct = Number.isFinite(it.pct);
-    const pctText = hasPct ? formatSigned(it.pct, 2, '%') : '--';
-    const dir = !hasPct || Math.round(it.pct * 100) === 0 ? 'flat' : it.pct > 0 ? 'up' : 'down';
-    if (node.name.textContent !== name) node.name.textContent = name;
-    if (node.pct.textContent !== pctText) node.pct.textContent = pctText;
-    const cls = `idx-pct ${dir}`;
-    if (node.pct.className !== cls) node.pct.className = cls;
-    const priceText = Number.isFinite(it.price) ? formatPrice(it.price, 2) : '--';
-    const aShare = /^(sh|sz|bj)/.test(it.symbol || '');
-    const clickable = `idx-item${aShare ? ' is-clickable' : ''}`;
-    if (node.wrap.className !== clickable) node.wrap.className = clickable;
-    // 海外指数显示时钟图标：提示其行情是按当地交易日的收盘/延迟数据
-    if (node.clock.hidden === aShare) node.clock.hidden = !aShare;
-    const itemDate = it.date || snapshot.date;
-    const title = `${name} ${priceText} ${pctText}${itemDate ? ` · ${itemDate}` : ''}${aShare ? ' · 点击查看该指数' : ''}`;
-    if (node.wrap.title !== title) node.wrap.title = title;
-  }
+  indexTicker.render(snapshot);
 }
 
 function scheduleIndices(delay) {
@@ -580,13 +575,14 @@ function chanDivergenceTooltip(d, dec) {
   );
 }
 
-function showToast(message) {
+function showToast(message, { duration = 3200, tone = '' } = {}) {
   el.toast.textContent = message;
+  el.toast.className = tone === 'alert' ? 'toast is-alert' : 'toast';
   el.toast.hidden = false;
   clearTimeout(state.toastTimer);
   state.toastTimer = setTimeout(() => {
     el.toast.hidden = true;
-  }, 3200);
+  }, duration);
 }
 
 /** 图表随窗口放大时的字号/边距缩放系数（默认宽度下为 1，大屏/整屏最高 1.7）。 */
@@ -1100,6 +1096,8 @@ function saveSettings() {
         showTradeMarks: state.showTradeMarks,
         showZones: state.showZones,
         ...Object.fromEntries(CHAN_TOGGLE_FIELDS.map(([key]) => [key, state[key]])),
+        alertSound: state.alertSound,
+        alertCollapsed: state.alertCollapsed,
       }),
     );
   } catch {
@@ -1153,19 +1151,28 @@ function renderRecent() {
   el.prevStock.disabled = !canStep;
   el.nextStock.disabled = !canStep;
   for (const item of state.recent) {
+    const armedAlerts = countPriceAlerts(getPriceAlertEntry(state.alerts, item.symbol)).armed;
     const chip = document.createElement('span');
-    chip.className = `recent-chip${item.symbol === state.symbol ? ' active' : ''}`;
+    chip.className = `recent-chip${item.symbol === state.symbol ? ' active' : ''}${armedAlerts > 0 ? ' has-alert' : ''}`;
     chip.dataset.symbol = item.symbol;
     chip.dataset.raw = item.raw || item.symbol;
     const open = document.createElement('button');
     open.type = 'button';
     open.className = 'recent-open';
-    open.title = `查看 ${item.name} ${item.code}`;
+    open.title = `查看 ${item.name} ${item.code}${armedAlerts > 0 ? ` · ${armedAlerts} 项到价提醒监控中` : ''}`;
     const name = document.createElement('b');
     name.textContent = item.name;
     const code = document.createElement('span');
     code.textContent = item.code;
     open.append(name, code);
+    if (armedAlerts > 0) {
+      const dot = document.createElement('span');
+      dot.className = 'recent-alert-dot';
+      dot.setAttribute('role', 'img');
+      dot.setAttribute('aria-label', `${armedAlerts} 项到价提醒监控中`);
+      dot.title = `${armedAlerts} 项到价提醒监控中`;
+      open.append(dot);
+    }
     const del = document.createElement('button');
     del.type = 'button';
     del.className = 'recent-del';
@@ -1186,6 +1193,416 @@ function switchRecentStock(delta) {
   const raw = next.raw || next.symbol;
   el.codeInput.value = raw;
   loadStock(raw);
+}
+
+// ---------- 到价提醒 ----------
+const alertDirectionNodes = {
+  upper: { input: el.alertUpperInput, badge: el.alertUpperBadge },
+  lower: { input: el.alertLowerInput, badge: el.alertLowerBadge },
+};
+let alertAudioCtx = null;
+
+function alertDecimals(value) {
+  const decimals = Number(value);
+  return Number.isInteger(decimals) && decimals >= 0 && decimals <= 4 ? decimals : 2;
+}
+
+function alertPriceText(price, decimals = 2) {
+  return Number.isFinite(price) && price > 0 ? formatPrice(price, alertDecimals(decimals)) : '--';
+}
+
+function formatAlertTime(ts) {
+  const date = new Date(ts);
+  if (!Number.isFinite(date.getTime())) return '--';
+  const parts = Object.fromEntries(ALERT_TIME_FMT.formatToParts(date).map((p) => [p.type, p.value]));
+  return `${parts.month}-${parts.day} ${parts.hour}:${parts.minute}:${parts.second}`;
+}
+
+/** 从分时接口载荷取最新成交价；无有效价返回 null。 */
+function liveQuoteFromPayload(payload) {
+  const points = payload?.days?.[0]?.points;
+  if (!Array.isArray(points) || !points.length) return null;
+  const stats = statsFromRawPoints(points);
+  if (!(stats.last > 0)) return null;
+  return { price: stats.last, decimals: alertDecimals(payload.decimal) };
+}
+
+function currentAlertQuote() {
+  if (state.alertQuote?.symbol === state.symbol) {
+    const { price, decimals } = state.alertQuote;
+    if (state.symbol && Number.isFinite(price) && price > 0) return { price, decimals };
+  }
+  if (!state.symbol || state.quote?.symbol !== state.symbol) return null;
+  return liveQuoteFromPayload(state.quote);
+}
+
+function alertErrorMessage(code, quote) {
+  switch (code) {
+    case 'invalid_price':
+      return '提醒价输入无效，请输入大于 0 的数字';
+    case 'upper_not_above':
+      return `上破价需高于现价 ${formatPrice(quote.price, quote.decimals)}`;
+    case 'lower_not_below':
+      return `下破价需低于现价 ${formatPrice(quote.price, quote.decimals)}`;
+    case 'no_market_price':
+      return '暂无实时行情，无法设置到价提醒';
+    default:
+      return '提醒价设置无效';
+  }
+}
+
+function persistAlerts() {
+  return savePriceAlerts(state.alerts);
+}
+
+function primeAlertAudio() {
+  try {
+    const AudioCtor = globalThis.AudioContext || globalThis.webkitAudioContext;
+    if (!AudioCtor) return null;
+    if (!alertAudioCtx || alertAudioCtx.state === 'closed') alertAudioCtx = new AudioCtor();
+    if (alertAudioCtx.state === 'suspended') alertAudioCtx.resume().catch(() => {});
+    return alertAudioCtx;
+  } catch {
+    return null;
+  }
+}
+
+/** 用 Web Audio 合成短促提示音，不引入音频资源，也不受媒体自动播放策略影响。 */
+function playAlertSound(kind = 'both') {
+  if (!state.alertSound) return;
+  const ctx = primeAlertAudio();
+  if (!ctx) return;
+  const tones = kind === 'upper'
+    ? [[880, 0, 0.16, 0.14], [1174.66, 0.2, 0.22, 0.14]]
+    : kind === 'lower'
+      ? [[740, 0, 0.16, 0.14], [587.33, 0.2, 0.22, 0.14]]
+      : [[880, 0, 0.14, 0.13], [1174.66, 0.17, 0.14, 0.13], [783.99, 0.34, 0.22, 0.14]];
+  const emit = () => {
+    if (!alertAudioCtx || alertAudioCtx.state === 'closed') return;
+    const startAt = alertAudioCtx.currentTime + 0.02;
+    for (const [frequency, offset, duration, volume] of tones) {
+      const oscillator = alertAudioCtx.createOscillator();
+      const gain = alertAudioCtx.createGain();
+      const from = startAt + offset;
+      oscillator.type = 'sine';
+      oscillator.frequency.setValueAtTime(frequency, from);
+      gain.gain.setValueAtTime(0.0001, from);
+      gain.gain.exponentialRampToValueAtTime(volume, from + 0.018);
+      gain.gain.exponentialRampToValueAtTime(0.0001, from + duration);
+      oscillator.connect(gain);
+      gain.connect(alertAudioCtx.destination);
+      oscillator.start(from);
+      oscillator.stop(from + duration + 0.03);
+    }
+  };
+  try {
+    if (ctx.state === 'suspended') {
+      const resumed = ctx.resume();
+      if (resumed && typeof resumed.then === 'function') resumed.then(emit).catch(() => {});
+      else emit();
+    } else {
+      emit();
+    }
+  } catch {
+    // 提示音失败不影响提醒展示
+  }
+}
+
+function renderAlertSoundUI() {
+  const label = state.alertSound ? '到价提醒声音：开' : '到价提醒声音：关';
+  el.alertSoundBtn.setAttribute('aria-pressed', String(state.alertSound));
+  el.alertSoundBtn.setAttribute('aria-label', `${label}，点击${state.alertSound ? '静音' : '开启'}`);
+  el.alertSoundBtn.title = `${label}，点击${state.alertSound ? '静音' : '开启'}`;
+  el.alertSoundIcon.setAttribute('href', state.alertSound ? '#i-volume' : '#i-mute');
+}
+
+function renderAlertFoldUI() {
+  el.alertBody.hidden = state.alertCollapsed;
+  el.alertFoldBtn.setAttribute('aria-expanded', String(!state.alertCollapsed));
+  el.alertFoldBtn.title = state.alertCollapsed ? '展开到价提醒' : '收起到价提醒';
+}
+
+function renderAlerts({ refreshRecent = false, preserveFocusedInput = false, invalidDirection = null } = {}) {
+  const quote = currentAlertQuote();
+  const ready = Boolean(quote) && !state.switching && Boolean(state.symbol);
+  const entry = getPriceAlertEntry(state.alerts, state.symbol);
+  const counts = countPriceAlerts(entry);
+
+  let statusText = '未设置';
+  if (!state.symbol) statusText = '等待行情';
+  else if (state.switching) statusText = '切换中';
+  else if (!quote) statusText = '等待行情';
+  else if (counts.triggered > 0) {
+    statusText = counts.armed > 0
+      ? `已触发 ${counts.triggered} · 监控 ${counts.armed}`
+      : `已触发 ${counts.triggered}`;
+  } else if (counts.armed > 0) statusText = `监控中 ${counts.armed}`;
+  el.alertState.textContent = statusText;
+  el.alertState.className = `alert-state${quote && !state.switching && counts.triggered > 0 ? ' is-hit' : quote && !state.switching && counts.armed > 0 ? ' is-armed' : ''}`;
+  renderAlertFoldUI();
+  renderAlertSoundUI();
+
+  for (const direction of ALERT_DIRECTIONS) {
+    const node = alertDirectionNodes[direction];
+    const input = node.input;
+    const badge = node.badge;
+    const label = ALERT_LABEL[direction];
+    const alert = entry?.[direction] || null;
+    input.disabled = !ready;
+    input.placeholder = direction === 'upper' ? '高于现价' : '低于现价';
+    if (!(preserveFocusedInput && document.activeElement === input)) {
+      input.value = alert ? alertPriceText(alert.price, alert.decimals) : '';
+      input.classList.remove('invalid');
+      input.removeAttribute('aria-invalid');
+    }
+    if (invalidDirection === direction) {
+      input.classList.add('invalid');
+      input.setAttribute('aria-invalid', 'true');
+    }
+
+    badge.disabled = true;
+    badge.className = 'alert-badge';
+    badge.removeAttribute('title');
+    if (!alert) {
+      badge.textContent = '未设置';
+      badge.classList.add('is-empty');
+      badge.setAttribute('aria-label', `${label}提醒未设置`);
+      continue;
+    }
+    const targetText = alertPriceText(alert.price, alert.decimals);
+    if (alert.triggeredAt != null) {
+      const firedText = alertPriceText(alert.triggeredPrice, alert.decimals);
+      const timeText = formatAlertTime(alert.triggeredAt);
+      badge.textContent = '已触发 ↻';
+      badge.classList.add('is-hit');
+      badge.disabled = !ready;
+      badge.title = `${label} ${targetText} 于 ${timeText} 触发，触发时价格 ${firedText}${ready ? '；点击重新启用' : ''}`;
+      badge.setAttribute('aria-label', `${label}提醒已触发，${ready ? '点击重新启用' : '等待行情恢复后可重新启用'}`);
+    } else {
+      badge.textContent = '监控中';
+      badge.classList.add('is-armed');
+      badge.title = `${label} ${targetText} 已设置，价格${direction === 'upper' ? '达到或高于' : '达到或低于'}该价时提醒`;
+      badge.setAttribute('aria-label', `${label}提醒监控中`);
+    }
+  }
+
+  const firedDirections = ALERT_DIRECTIONS.filter((direction) => entry?.[direction]?.triggeredAt != null);
+  if (firedDirections.length > 0) {
+    el.alertHint.className = 'alert-hint is-hit';
+    const details = firedDirections.map((direction) => {
+      const alert = entry[direction];
+      return `${ALERT_LABEL[direction]} ${alertPriceText(alert.price, alert.decimals)} 于 ${formatAlertTime(alert.triggeredAt)} 触发，价格 ${alertPriceText(alert.triggeredPrice, alert.decimals)}`;
+    }).join('；');
+    el.alertHint.textContent = `${details}${ready ? '（点“已触发 ↻”可重新启用）' : ''}`;
+  } else {
+    el.alertHint.className = 'alert-hint';
+    if (!state.symbol) el.alertHint.textContent = '加载行情后可设置到价提醒。';
+    else if (state.switching) el.alertHint.textContent = '正在切换标的，到价提醒暂缓。';
+    else if (!quote) el.alertHint.textContent = '等待实时行情，恢复后继续监控。';
+    else {
+      const currentText = formatPrice(quote.price, quote.decimals);
+      el.alertHint.textContent = counts.armed > 0
+        ? `现价 ${currentText} · 仅监控当前标的；触发后${state.alertSound ? '响铃并' : ''}提示，需重新启用`
+        : `现价 ${currentText} · 仅监控当前标的；触发后${state.alertSound ? '响铃并' : ''}提示`;
+    }
+  }
+  if (refreshRecent) renderRecent();
+}
+
+/**
+ * 提醒由普通行情轮询直接带动时不另开请求；仅 K 线、历史分时、模拟回放、
+ * 后台标签页等普通轮询不提供最新价的场景，启动独立的轻量分时轮询。
+ */
+function regularPollSuppliesLiveQuote() {
+  return !document.hidden
+    && Boolean(state.symbol)
+    && state.view === 'intraday'
+    && state.range === '1d'
+    && !state.sim.active;
+}
+
+function alertWatcherNeeded() {
+  if (!state.symbol || state.switching || regularPollSuppliesLiveQuote()) return false;
+  const entry = getPriceAlertEntry(state.alerts, state.symbol);
+  return countPriceAlerts(entry).armed > 0;
+}
+
+function clearAlertPoll() {
+  clearTimeout(state.alertTimer);
+  state.alertTimer = null;
+  const abort = state.alertAbort;
+  state.alertAbort = null;
+  abort?.abort();
+}
+
+function alertPollDelay() {
+  if (isLiveClock()) return ALERT_POLL_LIVE_MS;
+  // 非交易时段不必空转；到下一次开盘再检查，避免页面在后台持续请求。
+  return Math.max(1000, msUntilNextSessionOpen() + 250);
+}
+
+function scheduleAlertPoll(delay = alertPollDelay()) {
+  clearTimeout(state.alertTimer);
+  state.alertTimer = null;
+  if (!alertWatcherNeeded()) return;
+  state.alertTimer = setTimeout(pollAlertQuote, Math.max(1000, delay));
+}
+
+function syncAlertPoll() {
+  clearAlertPoll();
+  scheduleAlertPoll();
+}
+
+async function pollAlertQuote() {
+  state.alertTimer = null;
+  if (!alertWatcherNeeded()) return;
+  const symbol = state.symbol;
+  const abort = new AbortController();
+  state.alertAbort = abort;
+  let payload;
+  try {
+    payload = await apiGet(`/api/intraday?code=${encodeURIComponent(symbol)}`, { signal: abort.signal });
+  } catch {
+    if (abort.signal.aborted || state.alertAbort !== abort) return;
+    state.alertAbort = null;
+    if (alertWatcherNeeded()) scheduleAlertPoll(ALERT_POLL_RETRY_MS);
+    return;
+  }
+  if (abort.signal.aborted || state.alertAbort !== abort) return;
+  state.alertAbort = null;
+  if (!alertWatcherNeeded() || state.symbol !== symbol) return;
+  if (payload?.symbol === symbol) {
+    const live = liveQuoteFromPayload(payload);
+    if (live) {
+      // K 线、历史分时、模拟回放不更新 state.quote，单独缓存最新价供提醒输入与重新启用校验使用。
+      state.alertQuote = { symbol, price: live.price, decimals: live.decimals };
+      applyLivePriceToAlerts(symbol, live.price, live.decimals, Date.now());
+      renderAlerts({ preserveFocusedInput: true });
+    }
+  }
+  if (alertWatcherNeeded()) scheduleAlertPoll();
+}
+
+function applyLivePriceToAlerts(symbol, price, decimals, now = Date.now()) {
+  const entry = getPriceAlertEntry(state.alerts, symbol);
+  if (!entry) return;
+  const result = evaluatePriceAlerts(entry, price, now);
+  if (result.hits.length === 0) return;
+  state.alerts = { ...state.alerts, [symbol]: result.entry };
+  persistAlerts();
+  const firedText = result.hits.map((hit) => (
+    `${ALERT_LABEL[hit.direction]} ${alertPriceText(hit.target, hit.decimals)} 已触发 · 成交价 ${alertPriceText(hit.price, hit.decimals)}`
+  )).join('；');
+  const name = state.quote?.symbol === symbol ? String(state.quote.name || '').trim() : '';
+  showToast(`${name ? `${name} ` : ''}${firedText}`, {
+    duration: result.hits.length > 1 ? 12000 : 9000,
+    tone: 'alert',
+  });
+  playAlertSound(result.hits.length > 1 ? 'both' : result.hits[0].direction);
+  renderAlerts({ refreshRecent: true, preserveFocusedInput: true });
+}
+
+function applyLivePriceFromPayload(payload, now = Date.now()) {
+  if (!state.symbol || payload?.symbol !== state.symbol) return;
+  const live = liveQuoteFromPayload(payload);
+  if (!live) return;
+  applyLivePriceToAlerts(state.symbol, live.price, live.decimals, now);
+}
+
+function handleAlertCommit(direction) {
+  const input = alertDirectionNodes[direction].input;
+  const label = ALERT_LABEL[direction];
+  const quote = currentAlertQuote();
+  if (!quote || state.switching || !state.symbol) {
+    renderAlerts();
+    return;
+  }
+  const existingEntry = getPriceAlertEntry(state.alerts, state.symbol);
+  const existing = existingEntry?.[direction] || null;
+  const raw = input.value.trim();
+  if (raw === '') {
+    if (existing) {
+      state.alerts = removePriceAlert(state.alerts, state.symbol, direction);
+      persistAlerts();
+      showToast(`${label}提醒已清除`);
+      renderAlerts({ refreshRecent: true });
+      syncAlertPoll();
+    } else {
+      renderAlerts();
+    }
+    return;
+  }
+  const parsed = parseAlertPrice(raw, quote.decimals);
+  if (parsed == null) {
+    showToast('提醒价输入无效，请输入大于 0 的数字');
+    renderAlerts({ invalidDirection: direction });
+    return;
+  }
+  if (existing && existing.price === parsed && existing.decimals === quote.decimals) {
+    renderAlerts();
+    return;
+  }
+  const code = validateAlertTarget(direction, parsed, quote.price);
+  if (code) {
+    showToast(alertErrorMessage(code, quote));
+    renderAlerts({ invalidDirection: direction });
+    return;
+  }
+  state.alerts = setPriceAlert(state.alerts, state.symbol, direction, parsed, quote.decimals);
+  persistAlerts();
+  if (state.alertSound) primeAlertAudio();
+  showToast(`${label} ${alertPriceText(parsed, quote.decimals)} 已开启 · 现价 ${formatPrice(quote.price, quote.decimals)}`);
+  renderAlerts({ refreshRecent: true });
+  syncAlertPoll();
+}
+
+function tryRearmAlert(direction) {
+  const quote = currentAlertQuote();
+  if (!quote || state.switching || !state.symbol) return;
+  const existing = getPriceAlertEntry(state.alerts, state.symbol);
+  const alert = existing?.[direction];
+  if (!alert || alert.triggeredAt == null) return;
+  const label = ALERT_LABEL[direction];
+  const targetText = alertPriceText(alert.price, alert.decimals);
+  const currentText = formatPrice(quote.price, quote.decimals);
+  const code = validateAlertTarget(direction, alert.price, quote.price);
+  if (code) {
+    if (code === 'upper_not_above') {
+      showToast(`现价 ${currentText} 仍不低于上破价 ${targetText}，等价格回落后再重新启用`);
+    } else if (code === 'lower_not_below') {
+      showToast(`现价 ${currentText} 仍不高于下破价 ${targetText}，等价格回升后再重新启用`);
+    } else {
+      showToast(alertErrorMessage(code, quote));
+    }
+    return;
+  }
+  const next = rearmPriceAlert(state.alerts, state.symbol, direction, quote.price);
+  if (next === state.alerts) return;
+  state.alerts = next;
+  persistAlerts();
+  if (state.alertSound) primeAlertAudio();
+  showToast(`${label} ${targetText} 已重新启用 · 现价 ${currentText}`);
+  renderAlerts({ refreshRecent: true });
+  syncAlertPoll();
+}
+
+function toggleAlertSound() {
+  state.alertSound = !state.alertSound;
+  saveSettings();
+  if (state.alertSound) {
+    primeAlertAudio();
+    playAlertSound('both');
+    showToast('到价提醒声音已开启');
+  } else {
+    showToast('到价提醒已静音，触发时仍会弹提示');
+  }
+  renderAlerts();
+}
+
+function toggleAlertFold() {
+  state.alertCollapsed = !state.alertCollapsed;
+  saveSettings();
+  renderAlertFoldUI();
 }
 
 // ---------- 头部行情 ----------
@@ -1911,7 +2328,7 @@ async function copyShareLink() {
 }
 
 /** 当前应用版本：随 package.json / tauri.conf.json 一起手动更新，用于「检查更新」比较。 */
-const APP_VERSION = '1.1.12';
+const APP_VERSION = '1.2.0';
 const RELEASES_URL = 'https://github.com/xiaokyo/stockMakeMoneyTool/releases';
 const RELEASES_API = 'https://api.github.com/repos/xiaokyo/stockMakeMoneyTool/releases/latest';
 
@@ -3859,6 +4276,7 @@ function startOrToggleSim() {
     renderHeader();
     updateSimUI();
   }
+  syncAlertPoll();
 }
 
 function resetSim() {
@@ -3872,6 +4290,7 @@ function resetSim() {
   } else {
     updateSimUI();
   }
+  syncAlertPoll();
 }
 
 // ---------- 数据加载 ----------
@@ -3937,12 +4356,14 @@ async function loadStock(rawInput) {
   clearTimeout(state.pollTimer);
   state.pollTimer = null;
   clearTimeout(state.sim.timer);
+  clearAlertPoll();
   state.abort?.abort();
   const abort = new AbortController();
   state.abort = abort;
   const seq = ++state.reqSeq;
   stopSim();
   state.switching = true;
+  renderAlerts();
   el.chartWrap.classList.add('is-loading');
   el.chartMeta.textContent = '正在加载…';
   if (state.intra && !state.intra.empty) {
@@ -3967,6 +4388,7 @@ async function loadStock(rawInput) {
     state.histDate = null;
     state.dates = [];
     state.quote = payload;
+    state.alertQuote = null;
     state.intra = buildIntradayModel(payload, '1d');
     attachIntradayChan(state.intra);
     state.intraMacd = null;
@@ -3979,6 +4401,7 @@ async function loadStock(rawInput) {
     state.abort = null;
     state.updatedAt = clockNow();
     clearLoading();
+    applyLivePriceFromPayload(payload, Date.now());
     el.codeInput.classList.remove('invalid');
     el.chartOverlay.hidden = true;
     const url = new URL(location.href);
@@ -3988,9 +4411,11 @@ async function loadStock(rawInput) {
     rememberStock(payload, rawInput);
     populateDates([]);
     loadDates(rawInput.trim(), payload.symbol);
+    renderAlerts();
     renderAllForCurrentView();
     if (state.intra.empty) showEmptyIntradayOverlay();
     schedulePoll();
+    syncAlertPoll();
   } catch (err) {
     if (abort.signal.aborted || seq !== state.reqSeq) return;
     clearLoading();
@@ -4014,6 +4439,8 @@ async function loadStock(rawInput) {
       updateViewUI();
       updateSimUI();
     }
+    renderAlerts();
+    syncAlertPoll();
   }
 }
 
@@ -4068,7 +4495,11 @@ async function loadView({ silent = false } = {}) {
       const key = state.range === 'date' ? `date:${state.histDate}` : state.range;
       state.intra = buildIntradayModel(payload, state.range);
       attachIntradayChan(state.intra);
-      if (key === '1d') state.quote = payload;
+      if (key === '1d') {
+        state.quote = payload;
+        state.alertQuote = null;
+        applyLivePriceFromPayload(payload, Date.now());
+      }
       state.signalsDomKey = '';
       renderAllForCurrentView();
       if (state.intra.empty) showEmptyIntradayOverlay();
@@ -4100,7 +4531,9 @@ async function loadView({ silent = false } = {}) {
         setOverlay({ show: true, loading: false, title: '暂无K线数据', detail: '当前周期没有可展示的K线。', retry: false });
       }
     }
+    renderAlerts();
     schedulePoll();
+    syncAlertPoll();
   } catch (err) {
     if (abort.signal.aborted || seq !== state.reqSeq) return;
     state.loading = false;
@@ -4121,6 +4554,7 @@ async function loadView({ silent = false } = {}) {
       updateSimUI();
       schedulePoll(5000);
     }
+    syncAlertPoll();
   }
 }
 
@@ -4299,6 +4733,31 @@ bindThresholdInput(el.intraBiasInput, 'intraBias', { allowEmpty: true });
 bindThresholdInput(el.klineBiasInput, 'klineBias', { allowEmpty: true });
 bindMoneyInput(el.basePosInput, 'basePosition', { min: 0, label: '底仓' });
 bindMoneyInput(el.perTradeInput, 'perTrade', { min: MIN_TRADE_AMOUNT, label: '单次T金额' });
+
+for (const direction of ALERT_DIRECTIONS) {
+  const { input, badge } = alertDirectionNodes[direction];
+  input.addEventListener('focus', () => {
+    if (state.alertSound) primeAlertAudio();
+  });
+  input.addEventListener('input', () => {
+    input.classList.remove('invalid');
+    input.removeAttribute('aria-invalid');
+  });
+  input.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      input.blur();
+    } else if (e.key === 'Escape') {
+      e.preventDefault();
+      renderAlerts();
+      input.blur();
+    }
+  });
+  input.addEventListener('blur', () => handleAlertCommit(direction));
+  badge.addEventListener('click', () => tryRearmAlert(direction));
+}
+el.alertSoundBtn.addEventListener('click', toggleAlertSound);
+el.alertFoldBtn.addEventListener('click', toggleAlertFold);
 
 el.maSelect.addEventListener('change', () => {
   const next = Number(el.maSelect.value) || 20;
@@ -4582,11 +5041,15 @@ document.addEventListener('visibilitychange', () => {
     state.pollTimer = null;
     clearTimeout(state.indexTimer);
     state.indexTimer = null;
+    clearAlertPoll();
+    syncAlertPoll();
     return;
   }
+  clearAlertPoll();
   if (state.symbol && !state.switching && !(state.view === 'intraday' && state.sim.active)) {
     loadView({ silent: true });
   }
+  syncAlertPoll();
   resumeIndices();
 });
 
@@ -4613,6 +5076,8 @@ function bootstrap() {
   el.perTradeInput.value = String(state.perTrade);
   state.showTradeMarks = saved.showTradeMarks !== false;
   state.showZones = saved.showZones !== false;
+  state.alertSound = saved.alertSound !== false;
+  state.alertCollapsed = saved.alertCollapsed === true;
   const legacyChan = saved.showChan !== false;
   for (const [key] of CHAN_TOGGLE_FIELDS) {
     state[key] = typeof saved[key] === 'boolean' ? saved[key] : legacyChan;
@@ -4622,8 +5087,10 @@ function bootstrap() {
   const initial = resolveInitialStock(params.get('code'), loadLastStock());
   el.codeInput.value = initial;
   state.compact = el.chartWrap.clientWidth < 600;
+  state.alerts = loadPriceAlerts();
   state.recent = loadRecent();
   renderRecent();
+  renderAlerts();
   updatePositionUI();
 
   updateViewUI();
