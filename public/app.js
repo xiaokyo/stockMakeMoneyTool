@@ -272,6 +272,7 @@ const state = {
   resizeRaf: 0,
   kRescaleRaf: 0,
   lastTradePairs: null,
+  lastTradeDec: 2,
   fullscreen: false,
   fullscreenRaf: 0,
 };
@@ -1846,6 +1847,16 @@ function renderTradeList(pairs, emptyMsg, dec) {
   }
 }
 
+/** 把单条已配对做T明细格式化为纯文本，便于 Ctrl+C 复制到聊天 / 备忘录。 */
+function formatTradeText(t, dec) {
+  const kind = t.kind || (t.first.side === 'B' ? '正T' : '反T');
+  const leg = (sig) => `${sig.side} ${displaySignalTime(sig)} ${formatPrice(sig.price, dec)}`;
+  return [
+    `第${t.seq}次 ${kind}：${leg(t.first)} → ${leg(t.second)}`,
+    `差价 ${formatSigned(t.diff, dec)} 元/股 · 做T幅度 ${formatSigned(t.pct, 2, '%')} · 佣金 ${formatMoneyPlain(t.commission)} 元 · 净收益 ${formatSignedMoney(t.profit)} 元`,
+  ].join('\n');
+}
+
 /** 导出当前做T明细为 CSV 文件（浏览器端下载；Tauri 桌面端由 WebView2 处理下载）。 */
 function exportTradesCsv() {
   const trades = state.lastTradePairs?.trades || [];
@@ -1913,6 +1924,7 @@ function renderSignals(force = false) {
   }
   state.viewSignals = res.signals;
   state.lastTradePairs = pairs;
+  state.lastTradeDec = dec;
   if (state.highlightedTrade && !resolveHighlightedTrade()) state.highlightedTrade = null;
   el.exportCsvBtn.hidden = !pairs.trades.length;
   const emptyMsg = skippedOpen
@@ -4401,12 +4413,45 @@ el.signalList.addEventListener('click', (e) => {
 });
 
 el.signalList.addEventListener('keydown', (e) => {
+  // Ctrl/Cmd+C 复制聚焦的明细卡片文本（卡片无选区时才接管，不影响正常选择复制）
+  if ((e.ctrlKey || e.metaKey) && (e.key === 'c' || e.key === 'C')) {
+    const card = e.target.closest?.('.trade-item.is-clickable');
+    if (card && !String(getSelection())) {
+      e.preventDefault();
+      copyTradeItemText(card);
+    }
+    return;
+  }
   if (e.key !== 'Enter' && e.key !== ' ') return;
   const item = e.target.closest('.trade-item.is-clickable');
   if (!item) return;
   e.preventDefault();
   activateTradeItem(item);
 });
+
+/** 按明细卡片上的两个信号键找回对应做T记录并复制为纯文本。 */
+async function copyTradeItemText(card) {
+  const trades = state.lastTradePairs?.trades || [];
+  const t = trades.find(
+    (x) => signalKey(x.first) === card.dataset.firstKey && signalKey(x.second) === card.dataset.secondKey,
+  );
+  if (!t) return;
+  const text = formatTradeText(t, state.lastTradeDec);
+  try {
+    await navigator.clipboard.writeText(text);
+    showToast(`已复制第${t.seq}次做T明细`);
+  } catch {
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    document.body.append(ta);
+    ta.select();
+    const ok = document.execCommand('copy');
+    ta.remove();
+    showToast(ok ? `已复制第${t.seq}次做T明细` : '复制失败，请手动选择文本复制');
+  }
+}
 
 el.prevStock.addEventListener('click', () => switchRecentStock(-1));
 el.nextStock.addEventListener('click', () => switchRecentStock(1));
