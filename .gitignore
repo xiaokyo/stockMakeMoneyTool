@@ -1,6 +1,9 @@
 node_modules
 release
-src-tauri/targetupdater.key
+src-tauri/target
+updater.key
+updater.key.pub
 
 updater.key
 updater.key.pub
+src-tauri/gen/schemas/linux-schema.json

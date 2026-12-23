@@ -1960,13 +1960,13 @@ function renderSignals(force = false) {
   }
   state.viewSignals = res.signals;
   state.lastTradePairs = pairs;
-  state.lastTradeDec = dec;
   if (state.highlightedTrade && !resolveHighlightedTrade()) state.highlightedTrade = null;
   el.exportCsvBtn.hidden = !pairs.trades.length;
   const emptyMsg = skippedOpen
     ? `有 ${skippedOpen} 个未配对信号，未形成完整日内T（尾盘不持仓，底仓不变）。`
     : getEmptySignalMessage(res.limit);
   const dec = state.view === 'intraday' ? state.intra?.decimal ?? 2 : state.kline?.decimal ?? state.quote?.decimal ?? 2;
+  state.lastTradeDec = dec;
   const hasTrades = pairs.trades.length > 0;
   const totalProfitCents = pairs.trades.reduce(
     (sum, t) => sum + (Number.isFinite(t.profitCents) ? t.profitCents : 0),
