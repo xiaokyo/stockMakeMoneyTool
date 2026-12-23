@@ -2834,6 +2834,7 @@ function klineTooltipFormatter(params) {
   const dec = k.decimal;
   const prev = idx > 0 ? k.bars[idx - 1][4] : open;
   const pct = changePct(close, prev);
+  const amp = prev > 0 ? ((high - low) / prev) * 100 : NaN;
   const dir = pct > 0 ? 'up' : pct < 0 ? 'down' : 'flat';
   const maArr = currentKlineMa();
   const maVal = maArr[idx];
@@ -2854,6 +2855,7 @@ function klineTooltipFormatter(params) {
   html += tipRow(COLORS.price, '最高', formatPrice(high, dec));
   html += tipRow(COLORS.price, '最低', formatPrice(low, dec));
   html += tipRow(dir === 'down' ? COLORS.down : COLORS.up, '收盘', formatPrice(close, dec), `<span class="tip-extra ${dir}">${formatSigned(pct, 2, '%')}</span>`);
+  html += tipRow(COLORS.flat, '振幅', Number.isFinite(amp) ? formatSigned(amp, 2, '%') : '--', Number.isFinite(amp) ? `<span class="tip-extra flat">${formatPrice(high - low, dec)}</span>` : '');
   html += tipRow(COLORS.flat, '成交量', `${Math.round(vol).toLocaleString('en-US')} 手`);
   html += tipRow(
     COLORS.avg,
