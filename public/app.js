@@ -176,6 +176,7 @@ const el = {
   chartPanel: $('chartPanel'),
   fullscreenBtn: $('fullscreenBtn'),
   fullscreenIconUse: $('fullscreenIconUse'),
+  shareBtn: $('shareBtn'),
   chartWrap: $('chartWrap'),
   chart: $('chart'),
   tradeMarkToggle: $('tradeMarkToggle'),
@@ -1862,6 +1863,29 @@ function exportTradesCsv() {
   a.remove();
   URL.revokeObjectURL(url);
   showToast(`已导出 ${trades.length} 次做T明细`);
+}
+
+/** 复制当前标的的分享链接（?code= 打开即恢复该股票；不支持剪贴板时降级为可手动复制的提示）。 */
+async function copyShareLink() {
+  if (!state.symbol) {
+    showToast('当前还没有可分享的标的');
+    return;
+  }
+  const url = `${location.origin}${location.pathname}?code=${encodeURIComponent(state.symbol)}`;
+  try {
+    await navigator.clipboard.writeText(url);
+    showToast(`分享链接已复制：${state.symbol}`);
+  } catch {
+    const ta = document.createElement('textarea');
+    ta.value = url;
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    document.body.append(ta);
+    ta.select();
+    const ok = document.execCommand('copy');
+    ta.remove();
+    showToast(ok ? `分享链接已复制：${state.symbol}` : `复制失败，请手动复制：${url}`);
+  }
 }
 
 function updateFeeNote() {
@@ -4260,6 +4284,7 @@ el.dateSelect.addEventListener('change', () => {
 el.simBtn.addEventListener('click', startOrToggleSim);
 el.simResetBtn.addEventListener('click', resetSim);
 el.exportCsvBtn.addEventListener('click', exportTradesCsv);
+el.shareBtn.addEventListener('click', copyShareLink);
 el.speedSelect.addEventListener('change', () => {
   state.sim.speed = Number(el.speedSelect.value) || 1;
   if (state.sim.active && state.sim.playing) scheduleSimTick();
