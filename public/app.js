@@ -1085,6 +1085,7 @@ function saveSettings() {
         maPeriod: state.maPeriod,
         basePosition: state.basePosition,
         perTrade: state.perTrade,
+        simSpeed: state.sim.speed,
         showTradeMarks: state.showTradeMarks,
         showZones: state.showZones,
         ...Object.fromEntries(CHAN_TOGGLE_FIELDS.map(([key]) => [key, state[key]])),
@@ -4318,6 +4319,7 @@ el.speedSelect.addEventListener('change', () => {
   state.sim.speed = Number(el.speedSelect.value) || 1;
   if (state.sim.active && state.sim.playing) scheduleSimTick();
   renderMeta();
+  saveSettings();
 });
 
 el.retryBtn.addEventListener('click', () => {
@@ -4508,7 +4510,9 @@ function bootstrap() {
   const ma = Number(saved.maPeriod);
   state.maPeriod = [5, 10, 20, 60, 180, 365].includes(ma) ? ma : 20;
   el.maSelect.value = String(state.maPeriod);
-  state.sim.speed = Number(el.speedSelect.value) || 4;
+  const savedSpeed = Number(saved.simSpeed);
+  state.sim.speed = [1, 2, 4, 8, 16].includes(savedSpeed) ? savedSpeed : 4;
+  el.speedSelect.value = String(state.sim.speed);
   const bp = normalizeMoney(saved.basePosition, { min: 0 });
   state.basePosition = bp ?? DEFAULT_BASE_POSITION;
   el.basePosInput.value = String(state.basePosition);
