@@ -19,6 +19,7 @@ import {
   klineSignals,
   detectPriceZones,
   tradesToCsv,
+  compareVersions,
   tradeStats,
   detectChanPoints,
   analyzeChan,
@@ -1078,5 +1079,23 @@ test('分时槽位：1 分钟 241 个，5 分钟 48 个', () => {
     assert.equal(partial.winRate, null);
     assert.equal(partial.avgPct, 1);
     assert.equal(partial.bestProfit, null);
+  });
+}
+
+// ---------- 版本号比较（检查更新） ----------
+{
+  test('compareVersions：逐段数字比较，位数不齐按 0 补齐', () => {
+    assert.equal(compareVersions('1.2.0', '1.1.9'), 1);
+    assert.equal(compareVersions('1.1.11', '1.1.9'), 1);
+    assert.equal(compareVersions('1.1.11', '1.1.11'), 0);
+    assert.equal(compareVersions('1.1.10', '1.2'), -1);
+    assert.equal(compareVersions('0.2.11', '1.0.0'), -1);
+  });
+
+  test('compareVersions：非法输入按 0 处理，不抛错', () => {
+    assert.equal(compareVersions('', '1.0.0'), -1);
+    assert.equal(compareVersions('abc', ''), 0);
+    assert.equal(compareVersions('1.a.2', '1.0.0'), 1);
+    assert.equal(compareVersions(null, null), 0);
   });
 }
