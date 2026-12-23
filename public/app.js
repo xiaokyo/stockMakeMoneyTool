@@ -4114,6 +4114,13 @@ function onParamChanged(key) {
 }
 
 function bindThresholdInput(input, key, { allowEmpty = false } = {}) {
+  // 输入过程中 apply 触发全量信号重算 + 图表重绘 + localStorage 写入，
+  // 输入法逐键触发会导致连续多次重绘，故对 input 事件做 200ms 防抖；blur / Enter 立即生效。
+  let pendingApply = 0;
+  const cancelPending = () => {
+    clearTimeout(pendingApply);
+    pendingApply = 0;
+  };
   const read = () => {
     if (input.validity?.badInput) return { valid: false, value: null };
     const raw = input.value.trim();
@@ -4131,8 +4138,15 @@ function bindThresholdInput(input, key, { allowEmpty = false } = {}) {
     const res = read();
     input.classList.toggle('invalid', !res.valid);
     input.setAttribute('aria-invalid', String(!res.valid));
-    if (!res.valid) return;
-    apply(res.value);
+    if (!res.valid) {
+      cancelPending();
+      return;
+    }
+    cancelPending();
+    pendingApply = setTimeout(() => {
+      pendingApply = 0;
+      apply(res.value);
+    }, 200);
   });
   input.addEventListener('keydown', (e) => {
     if (e.key === 'Enter') {
@@ -4141,6 +4155,7 @@ function bindThresholdInput(input, key, { allowEmpty = false } = {}) {
     }
   });
   input.addEventListener('blur', () => {
+    cancelPending();
     const res = read();
     let val = res.value;
     if (!res.valid) {
@@ -4166,6 +4181,12 @@ function onPositionChanged() {
 }
 
 function bindMoneyInput(input, key, { min, label }) {
+  // 与 bindThresholdInput 相同的 200ms 输入防抖：避免逐键触发全量重算 + localStorage 写入
+  let pendingApply = 0;
+  const cancelPending = () => {
+    clearTimeout(pendingApply);
+    pendingApply = 0;
+  };
   const apply = (val) => {
     if (val === state[key]) return;
     state[key] = val;
@@ -4177,8 +4198,15 @@ function bindMoneyInput(input, key, { min, label }) {
     const invalid = val === null;
     input.classList.toggle('invalid', invalid);
     input.setAttribute('aria-invalid', String(invalid));
-    if (invalid) return;
-    apply(val);
+    if (invalid) {
+      cancelPending();
+      return;
+    }
+    cancelPending();
+    pendingApply = setTimeout(() => {
+      pendingApply = 0;
+      apply(val);
+    }, 200);
   });
   input.addEventListener('keydown', (e) => {
     if (e.key === 'Enter') {
@@ -4187,6 +4215,7 @@ function bindMoneyInput(input, key, { min, label }) {
     }
   });
   input.addEventListener('blur', () => {
+    cancelPending();
     let val = normalizeMoney(input.value, { min });
     if (val === null) {
       showToast(
