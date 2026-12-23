@@ -148,6 +148,12 @@ function sendText(res, status, text) {
   res.end(text);
 }
 
+async function fetchUpstream(port, url) {
+  const upstream = await fetch(`http://127.0.0.1:${port}${url}`, { signal: AbortSignal.timeout(120000) });
+  const body = Buffer.from(await upstream.arrayBuffer());
+  return { upstream, body };
+}
+
 async function proxyApi(req, res) {
   let port;
   try {
@@ -155,24 +161,35 @@ async function proxyApi(req, res) {
   } catch (error) {
     return sendJson(res, 503, { error: error.message || '行情内核不可用，请稍后重试' });
   }
-  try {
-    const upstream = await fetch(`http://127.0.0.1:${port}${req.url}`, { signal: AbortSignal.timeout(120000) });
-    const body = Buffer.from(await upstream.arrayBuffer());
-    res.writeHead(upstream.status, {
-      'Content-Type': 'application/json; charset=utf-8',
-      'Cache-Control': 'no-store',
-      'Content-Length': body.length,
-    });
-    res.end(body);
-  } catch (error) {
-    if (core.port === port) {
-      if (core.child) core.child.kill();
-      core.child = null;
-      core.port = null;
+  // 转发失败先重试一次（期间杀掉内核触发重启，多半是 sidecar 挂了）；仍失败才返回 503
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    try {
+      const { upstream, body } = await fetchUpstream(port, req.url);
+      res.writeHead(upstream.status, {
+        'Content-Type': 'application/json; charset=utf-8',
+        'Cache-Control': 'no-store',
+        'Content-Length': body.length,
+      });
+      return res.end(body);
+    } catch (error) {
+      if (core.port === port) {
+        if (core.child) core.child.kill();
+        core.child = null;
+        core.port = null;
+      }
+      console.error(`行情内核请求失败（第 ${attempt} 次）：${error.message}`);
+      if (attempt < 2) {
+        try {
+          port = await ensureMarketCore();
+          continue;
+        } catch (restartError) {
+          console.error(`行情内核重启失败：${restartError.message}`);
+          break;
+        }
+      }
     }
-    console.error(`行情内核请求失败：${error.message}`);
-    sendJson(res, 503, { error: '行情服务暂不可用，请稍后重试' });
   }
+  sendJson(res, 503, { error: '行情服务暂不可用，请稍后重试' });
 }
 
 async function handleRequest(req, res) {
