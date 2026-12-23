@@ -1,6 +1,6 @@
 {
   "name": "stock-t-tool",
-  "version": "1.1.11",
+  "version": "1.1.12",
   "private": true,
   "description": "A 股实时分时做T标注工具",
   "type": "module",

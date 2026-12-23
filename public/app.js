@@ -1911,7 +1911,7 @@ async function copyShareLink() {
 }
 
 /** 当前应用版本：随 package.json / tauri.conf.json 一起手动更新，用于「检查更新」比较。 */
-const APP_VERSION = '1.1.11';
+const APP_VERSION = '1.1.12';
 const RELEASES_URL = 'https://github.com/xiaokyo/stockMakeMoneyTool/releases';
 const RELEASES_API = 'https://api.github.com/repos/xiaokyo/stockMakeMoneyTool/releases/latest';
 
