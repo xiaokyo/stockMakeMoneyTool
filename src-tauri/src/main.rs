@@ -11,6 +11,9 @@ async fn api_get(url: String) -> Value {
 
 fn main() {
     tauri::Builder::default()
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .plugin(tauri_plugin_process::init())
+        .plugin(tauri_plugin_dialog::init())
         .invoke_handler(tauri::generate_handler![api_get])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

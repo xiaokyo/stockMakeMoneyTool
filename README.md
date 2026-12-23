@@ -180,8 +180,13 @@ npm start
 
 ## 自动更新与多平台安装包
 
-- 图表工具栏的「检查更新」按钮（刷新图标）会查询 GitHub Releases 的最新版本（`api.github.com`），与内置版本号（`app.js` 的 `APP_VERSION`，随 `package.json` 同步更新）比较；有新版时 toast 提示并打开下载页，桌面端与浏览器版通用。
-- **发版流程**：更新代码并合并到 main 后，把 `package.json` / `tauri.conf.json` / `app.js` 三处版本号一起提高，然后 `git tag vX.Y.Z && git push origin vX.Y.Z`，GitHub Actions（`.github/workflows/release.yml`）会自动构建 **macOS（Apple Silicon aarch64 + Intel x64 的 .dmg）** 与 **Windows（NSIS 安装包 .exe）** 并发布到 Releases，用户点击应用内「检查更新」即可发现并下载新版本。
+- **桌面端应用内自动更新**（Tauri updater 插件）：点「检查更新」→ 有新版本时**弹窗确认**（显示新版本号与更新说明）→ **增量下载签名更新包**（显示大小进度）→ 自动安装 → **重启应用生效**。Windows 用 NSIS 被动安装模式（无多余弹窗）。更新包用 minisign 签名，公钥内置在 `tauri.conf.json`，私钥保存在 GitHub Secrets（`TAURI_SIGNING_PRIVATE_KEY`），绝不入库。
+- 浏览器版「检查更新」查询 GitHub Releases 最新 tag，与内置版本号（`app.js` 的 `APP_VERSION`，随 `package.json` 同步更新）比较；有新版 toast 提示并打开下载页。
+- **发版流程**：更新代码并合并到 main 后，把 `package.json` / `tauri.conf.json` / `app.js`（`APP_VERSION`）三处版本号一起提高，然后 `git tag vX.Y.Z && git push origin vX.Y.Z`，GitHub Actions（`.github/workflows/release.yml`）自动构建 **macOS（Apple Silicon aarch64 + Intel x64 的 .dmg）** 与 **Windows（NSIS .exe）**、签名并生成 `latest.json` 发布到 Releases——已装用户点应用内「检查更新」即可弹窗增量更新。
+- **一次性配置（只需做一次）**：把 minisign 私钥（`updater.key` 文件内容，已从 git 排除）添加到仓库 Settings → Secrets and variables → Actions：
+  - `TAURI_SIGNING_PRIVATE_KEY`：`updater.key` 文件内容（整段粘贴）
+  - `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`：留空（密钥未设密码）
+  - 未配置前发 tag 仍会构建安装包，但**不会生成签名更新工件**，应用内增量更新不可用（浏览器版检查更新不受影响）。
 - 注意：`bundle.targets` 现为 `["app", "dmg", "nsis"]`（CI 打包需要）；Windows 本地 `npm run app:build` 除便携版 `stock-t-tool.exe` 外会额外生成 NSIS 安装包，不影响便携版用法。
 
 ## 数据源与接口
