@@ -174,6 +174,7 @@ npm start
 - Node 服务新增 `GET /health`（`/api/health` 同）：返回 `{ status, marketCore, uptimeSeconds, version }`，便于部署探活与脚本判断行情内核是否就绪。
 - 行情内核启动失败后有 3 秒快速失败退避，避免请求风暴下反复 spawn 已崩溃的 sidecar。
 - **静态文件 gzip**：>1KB 的 HTML / CSS / JS / SVG 在客户端支持时自动 gzip（`Vary: Accept-Encoding`），结果按路径缓存、源文件变化时自动重压；`echarts.min.js` 传输体积约 1.12MB → 0.37MB。
+- **静态文件 ETag**：所有静态资源带弱 ETag（文件大小 + 修改时间），浏览器带 `If-None-Match` 命中时返回 304，重复访问不再重复传输 JS/CSS。
 
 ## 数据源与接口
 
