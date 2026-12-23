@@ -1,7 +1,7 @@
 import http from 'node:http';
 import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { readFile } from 'node:fs/promises';
+import { readFile, stat } from 'node:fs/promises';
 import { gzipSync } from 'node:zlib';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -28,9 +28,15 @@ const MIME = {
   '.svg': 'image/svg+xml',
 };
 // 静态文件 gzip：>1KB 的文本类资源才压缩，结果按路径缓存（源文件长度变化时重压）
+// 静态文件 ETag：基于文件长度 + 修改时间的弱校验值，命中 If-None-Match 时返回 304 省流量
 const GZIP_TYPES = new Set(['.html', '.css', '.js', '.svg']);
 const GZIP_MIN_SIZE = 1024;
 const gzipCache = new Map();
+
+/** 生成弱 ETag：文件大小 + 修改时间毫秒，内容更新时必然变化。 */
+function computeETag(stat) {
+  return `W/"${stat.size.toString(16)}-${stat.mtimeMs.toString(16)}"`;
+}
 
 function gzipIfAccepted(pathname, file, acceptEncoding) {
   if (!acceptEncoding || !/\bgzip\b/i.test(acceptEncoding)) return null;
@@ -197,12 +203,19 @@ async function handleRequest(req, res) {
   if (!filePath) return sendText(res, 404, 'Not Found');
 
   try {
-    const file = await readFile(filePath);
+    const [file, fileStat] = await Promise.all([readFile(filePath), stat(filePath)]);
+    const etag = computeETag(fileStat);
+    // If-None-Match 命中时返回 304，浏览器直接用缓存副本
+    if (req.headers['if-none-match'] && req.headers['if-none-match'].split(',').map((s) => s.trim()).includes(etag)) {
+      res.writeHead(304, { ETag: etag, 'Cache-Control': pathname.startsWith('/vendor/') ? 'public, max-age=86400' : 'no-cache' });
+      return res.end();
+    }
     const gzipped = gzipIfAccepted(pathname, file, req.headers['accept-encoding']);
     const body = gzipped ?? file;
     res.writeHead(200, {
       'Content-Type': MIME[path.extname(filePath)] || 'application/octet-stream',
       'Content-Length': body.length,
+      ETag: etag,
       'Cache-Control': pathname.startsWith('/vendor/') ? 'public, max-age=86400' : 'no-cache',
       ...(gzipped ? { 'Content-Encoding': 'gzip', Vary: 'Accept-Encoding' } : {}),
     });
