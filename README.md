@@ -175,6 +175,7 @@ npm start
 - 行情内核启动失败后有 3 秒快速失败退避，避免请求风暴下反复 spawn 已崩溃的 sidecar。
 - **静态文件 gzip**：>1KB 的 HTML / CSS / JS / SVG 在客户端支持时自动 gzip（`Vary: Accept-Encoding`），结果按路径缓存、源文件变化时自动重压；`echarts.min.js` 传输体积约 1.12MB → 0.37MB。
 - **静态文件 ETag**：所有静态资源带弱 ETag（文件大小 + 修改时间），浏览器带 `If-None-Match` 命中时返回 304，重复访问不再重复传输 JS/CSS。
+- **静态文件内存缓存**：按 mtime + size 校验，文件未变化时直接复用内存中的 Buffer，热路径不再重复读盘（echarts.min.js 约 1.12MB）。
 - **/api 转发失败自动重试**：转发到行情内核失败时先杀掉内核触发重启并重试一次，仍失败才对前端返回 503，减少偶发抖动导致的报错。
 
 ## 数据源与接口

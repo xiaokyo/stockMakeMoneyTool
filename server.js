@@ -29,6 +29,7 @@ const MIME = {
 };
 // 静态文件 gzip：>1KB 的文本类资源才压缩，结果按路径缓存（源文件长度变化时重压）
 // 静态文件 ETag：基于文件长度 + 修改时间的弱校验值，命中 If-None-Match 时返回 304 省流量
+// 静态文件内存缓存：stat 后 mtime/size 未变化时直接复用上次读到的 Buffer，避免每个请求都读盘
 const GZIP_TYPES = new Set(['.html', '.css', '.js', '.svg']);
 const GZIP_MIN_SIZE = 1024;
 const gzipCache = new Map();
@@ -36,6 +37,20 @@ const gzipCache = new Map();
 /** 生成弱 ETag：文件大小 + 修改时间毫秒，内容更新时必然变化。 */
 function computeETag(stat) {
   return `W/"${stat.size.toString(16)}-${stat.mtimeMs.toString(16)}"`;
+}
+
+const staticCache = new Map();
+
+/** 读取静态文件：mtime 与 size 都没变时复用内存里的 Buffer，避免重复读盘。 */
+async function loadStaticFile(pathname, filePath) {
+  const fileStat = await stat(filePath);
+  const cached = staticCache.get(pathname);
+  if (cached && cached.mtimeMs === fileStat.mtimeMs && cached.size === fileStat.size) {
+    return { file: cached.buffer, fileStat };
+  }
+  const file = await readFile(filePath);
+  staticCache.set(pathname, { buffer: file, mtimeMs: fileStat.mtimeMs, size: fileStat.size });
+  return { file, fileStat };
 }
 
 function gzipIfAccepted(pathname, file, acceptEncoding) {
@@ -220,7 +235,7 @@ async function handleRequest(req, res) {
   if (!filePath) return sendText(res, 404, 'Not Found');
 
   try {
-    const [file, fileStat] = await Promise.all([readFile(filePath), stat(filePath)]);
+    const { file, fileStat } = await loadStaticFile(pathname, filePath);
     const etag = computeETag(fileStat);
     // If-None-Match 命中时返回 304，浏览器直接用缓存副本
     if (req.headers['if-none-match'] && req.headers['if-none-match'].split(',').map((s) => s.trim()).includes(etag)) {
